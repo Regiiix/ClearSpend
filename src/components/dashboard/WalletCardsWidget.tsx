@@ -1,0 +1,262 @@
+'use client';
+
+import React, { useState, memo } from 'react';
+import { useFinance } from '@/context/FinanceContext';
+import { useToast } from '@/context/ToastContext';
+import { useConfirmation } from '@/context/ConfirmationContext';
+import { Plus, Wifi, Copy, Check, Trash2, Shield, Eye, EyeOff } from 'lucide-react';
+import { isOffensiveTerm } from '@/lib/validation';
+
+export const WalletCardsWidget = memo(function WalletCardsWidget() {
+  const {
+    openAddCardModal,
+    cards,
+    userProfile,
+    setActiveCard,
+    deleteCard,
+    addCard,
+    isPrivacyMode,
+  } = useFinance();
+
+  const { showToast } = useToast();
+  const { confirmAction } = useConfirmation();
+
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const primaryCard = cards[0] || {
+    id: 'default-1',
+    name: userProfile.name ? userProfile.name.toUpperCase() : 'JEFFREY MONGAYA',
+    cardNumber: '5412 7512 3412 1234',
+    cardType: 'Master Card',
+    expiryDate: '06/28',
+  };
+
+  const secondaryCard = cards[1] || {
+    id: 'default-2',
+    name: userProfile.name ? userProfile.name.toUpperCase() : 'JEFFREY MONGAYA',
+    cardNumber: '4111 2222 3333 4444',
+    cardType: 'Platinum Card',
+    expiryDate: '11/29',
+  };
+
+  const tertiaryCard = cards[2] || {
+    id: 'default-3',
+    name: userProfile.name ? userProfile.name.toUpperCase() : 'JEFFREY MONGAYA',
+    cardNumber: '4000 1234 5678 9010',
+    cardType: 'Debit Card',
+    expiryDate: '03/27',
+  };
+
+  const maskCardNumber = (num: string) => {
+    if (!isPrivacyMode) return num;
+    const clean = num.replace(/\D/g, '');
+    const last4 = clean.slice(-4) || '1234';
+    return `•••• •••• •••• ${last4}`;
+  };
+
+  const getSafeName = (name?: string) => {
+    if (!name || isOffensiveTerm(name)) {
+      return userProfile.name ? userProfile.name.toUpperCase() : 'JEFFREY MONGAYA';
+    }
+    return name.toUpperCase();
+  };
+
+  const handleCopyCard = async (card: typeof primaryCard) => {
+    try {
+      const cleanDigits = card.cardNumber.replace(/\s/g, '');
+      await navigator.clipboard.writeText(cleanDigits);
+      setCopiedId(card.id || 'primary');
+      setTimeout(() => setCopiedId(null), 2500);
+
+      const last4 = cleanDigits.slice(-4);
+      showToast({
+        title: 'Card Number Copied!',
+        description: `Copied ${card.cardType || 'Card'} ending in •••• ${last4} to clipboard.`,
+        type: 'success',
+        duration: 3500,
+      });
+    } catch {
+      showToast({
+        title: 'Clipboard Access Restricted',
+        description: 'Unable to auto-copy. Please copy card number manually.',
+        type: 'error',
+      });
+    }
+  };
+
+  const handleSwitchCard = (card: typeof secondaryCard) => {
+    if (!card.id) return;
+    setActiveCard(card.id);
+    const last4 = card.cardNumber.replace(/\D/g, '').slice(-4);
+    showToast({
+      title: 'Active Card Switched',
+      description: `${card.cardType} ending in •••• ${last4} is now your primary card.`,
+      type: 'success',
+      duration: 3500,
+    });
+  };
+
+  const handleDeleteCard = (card: typeof primaryCard) => {
+    if (!card.id) return;
+    const last4 = card.cardNumber.replace(/\D/g, '').slice(-4);
+
+    confirmAction({
+      title: 'Remove Card from Wallet?',
+      description: `Are you sure you want to remove ${card.cardType} ending in •••• ${last4} (${card.name})? You can restore it immediately using Undo.`,
+      confirmLabel: 'Remove Card',
+      cancelLabel: 'Keep Card',
+      isDestructive: true,
+      onConfirm: () => {
+        deleteCard(card.id);
+      },
+    });
+  };
+
+  return (
+    <article className="p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex flex-col md:flex-row items-center justify-between gap-6 overflow-hidden">
+      {/* Left Info Column */}
+      <div className="flex-1 max-w-sm">
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg font-bold text-foreground tracking-tight">
+            Available Credit Card in Wallet
+          </h2>
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#315446]/10 text-[#315446] dark:text-[#7A9A8B]">
+            {cards.length} Card{cards.length !== 1 ? 's' : ''}
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
+          Manage stored payment methods, track credit balances, and link cards seamlessly to your record ledger.
+        </p>
+
+        <div className="flex items-center gap-2.5 mt-5 flex-wrap">
+          <button
+            type="button"
+            onClick={openAddCardModal}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-md transition-all active:scale-95 touch-target focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+            <span>Add New Card +</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleCopyCard(primaryCard)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors cursor-pointer"
+            title="Copy primary card number"
+          >
+            {copiedId ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 stroke-[2.5]" />
+                <span className="text-emerald-700 dark:text-emerald-300 font-bold">Copied!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy No.</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Right 3D Angled Stacked Cards Visualization */}
+      <div
+        className="relative w-full sm:w-72 h-44 shrink-0 flex items-center justify-center select-none scale-90 sm:scale-100 origin-center"
+        aria-label="3D Stacked Digital Wallet Cards"
+      >
+        {/* Card 3 (Bottom Black Card) */}
+        {cards.length >= 3 && (
+          <button
+            type="button"
+            onClick={() => handleSwitchCard(tertiaryCard)}
+            title="Click to switch this card to the front"
+            className="absolute w-56 h-32 rounded-2xl bg-[#1B2321] text-white p-3.5 shadow-xl border border-white/10 text-left transition-transform duration-200 hover:scale-105 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary"
+            style={{
+              transform: 'rotate(-14deg) translateY(24px) translateX(6px) skewX(4deg)',
+            }}
+          >
+            <div className="flex justify-between items-center text-[10px] text-white/50">
+              <span>{tertiaryCard.cardType || 'Debit Card'}</span>
+              <div className="flex -space-x-1">
+                <span className="w-3.5 h-3.5 rounded-full bg-rose-500 opacity-90 inline-block" />
+                <span className="w-3.5 h-3.5 rounded-full bg-amber-400 opacity-90 inline-block" />
+              </div>
+            </div>
+            <p className="font-mono text-[11px] tracking-widest text-white/90 mt-5">
+              {maskCardNumber(tertiaryCard.cardNumber)}
+            </p>
+          </button>
+        )}
+
+        {/* Card 2 (Middle Dark Sage Card) */}
+        {cards.length >= 2 && (
+          <button
+            type="button"
+            onClick={() => handleSwitchCard(secondaryCard)}
+            title="Click to switch this card to the front"
+            className="absolute w-56 h-32 rounded-2xl bg-[#3D6657] text-white p-3.5 shadow-xl border border-white/15 text-left transition-transform duration-200 hover:scale-105 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary"
+            style={{
+              transform: 'rotate(-7deg) translateY(12px) translateX(0px) skewX(2deg)',
+            }}
+          >
+            <div className="flex justify-between items-center text-[10px] text-white/60">
+              <span>{secondaryCard.cardType || 'Platinum Card'}</span>
+              <Wifi className="w-3 h-3 text-white/70 rotate-90" />
+            </div>
+            <p className="font-mono text-[11px] tracking-widest text-white/90 mt-5">
+              {maskCardNumber(secondaryCard.cardNumber)}
+            </p>
+          </button>
+        )}
+
+        {/* Card 1 (Top Translucent Frosted Glass Card) */}
+        <div
+          onClick={() => handleCopyCard(primaryCard)}
+          className="group absolute w-56 h-32 rounded-2xl bg-[#E8EFEA]/90 dark:bg-[#25332C]/95 backdrop-blur-md text-[#1B2321] dark:text-white p-3.5 shadow-2xl border border-white/60 dark:border-white/20 transition-all duration-300 hover:shadow-primary/10 cursor-pointer"
+          style={{
+            transform: 'rotate(0deg) translateY(0px)',
+          }}
+          title="Click to copy card number"
+        >
+          <div className="flex justify-between items-center text-[9px] text-[#315446] dark:text-[#9DC1B1] font-semibold">
+            <span>{primaryCard.cardType || 'Master Card'}</span>
+            <div className="flex items-center gap-1.5">
+              {copiedId ? (
+                <span className="bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 animate-in fade-in zoom-in-75 duration-150">
+                  <Check className="w-2.5 h-2.5" /> Copied
+                </span>
+              ) : (
+                <div className="w-4 h-3 rounded bg-amber-400/80 border border-amber-600/40" />
+              )}
+
+              {cards.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDeleteCard(primaryCard);
+                  }}
+                  className="p-1 rounded-md text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors ml-1"
+                  title="Remove card from wallet"
+                  aria-label="Remove card"
+                >
+                  <Trash2 className="w-3 h-3 stroke-[2.2]" />
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="text-[9px] uppercase tracking-wider text-muted-foreground mt-1 truncate max-w-[180px]">
+            {getSafeName(primaryCard.name)}
+          </p>
+          <p className="font-mono text-[11px] font-bold tracking-widest text-foreground mt-2 group-hover:text-primary transition-colors">
+            {maskCardNumber(primaryCard.cardNumber)}
+          </p>
+          <div className="flex justify-between items-end mt-2 text-[8px] text-muted-foreground">
+            <span>VALID THRU {primaryCard.expiryDate || '08/29'}</span>
+            <Wifi className="w-3 h-3 text-foreground/70 rotate-90" />
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+});

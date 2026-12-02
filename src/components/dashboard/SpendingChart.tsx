@@ -1,0 +1,363 @@
+'use client';
+
+import React, { useState, useEffect, memo } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+  ResponsiveContainer,
+} from 'recharts';
+import { useFinance } from '@/context/FinanceContext';
+import { useToast } from '@/context/ToastContext';
+import { formatCurrency } from '@/lib/utils';
+import { CategoryIcon } from '@/components/ui/CategoryIcon';
+import { CATEGORIES } from '@/lib/constants';
+import { BarChart3, Table2, PieChart as PieIcon, ArrowUpRight, Layers } from 'lucide-react';
+
+export const SpendingChart = memo(function SpendingChart() {
+  const router = useRouter();
+  const { spendingByCategory, currency, totalExpense, setSearchQuery, isPrivacyMode } = useFinance();
+  const { showToast } = useToast();
+  const [viewMode, setViewMode] = useState<'chart' | 'table'>('chart');
+  const [isMounted, setIsMounted] = useState(false);
+  const [activeCategoryIndex, setActiveCategoryIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  const handleCategoryClick = (categoryName: string) => {
+    setSearchQuery(categoryName);
+    showToast({
+      title: 'Category Filter Applied',
+      description: `Viewing ledger records for "${categoryName}".`,
+      type: 'info',
+      duration: 3000,
+    });
+    router.push('/transactions');
+  };
+
+  const hasData = spendingByCategory.length > 0 && totalExpense > 0;
+
+  // Screen reader trend summary
+  const topCategory = spendingByCategory[0];
+  const screenReaderSummary = hasData
+    ? `Spending breakdown summary: Total expenses are ${formatCurrency(
+        totalExpense,
+        currency.symbol
+      )}. Highest spending is in ${topCategory.name} at ${formatCurrency(
+        topCategory.amount,
+        currency.symbol
+      )} (${topCategory.percentage}% of total expenses).`
+    : 'No expenses recorded for this period.';
+
+  // Custom accessible tooltip matching Sage aesthetic
+  const CustomTooltip = ({ active, payload }: any) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      return (
+        <div
+          role="tooltip"
+          className="p-3 bg-card/95 backdrop-blur-md border border-border/80 rounded-2xl shadow-xl text-xs font-medium animate-in fade-in-50 zoom-in-95 duration-150"
+        >
+          <div className="flex items-center gap-2 mb-1.5">
+            <span
+              className="w-3 h-3 rounded-full shrink-0 shadow-xs"
+              style={{ backgroundColor: data.color }}
+              aria-hidden="true"
+            />
+            <span className="font-extrabold text-foreground text-sm">{data.name}</span>
+          </div>
+          <p className="text-muted-foreground flex items-center justify-between gap-4">
+            <span>Total Spent:</span>
+            <span className="font-bold text-foreground text-sm">{formatCurrency(data.amount, currency.symbol)}</span>
+          </p>
+          <p className="text-muted-foreground flex items-center justify-between gap-4 mt-0.5">
+            <span>Share of Total:</span>
+            <span className="font-bold text-emerald-700 dark:text-emerald-400">{data.percentage}%</span>
+          </p>
+          <p className="text-[10px] text-muted-foreground/80 mt-1 pt-1 border-t border-border/50">
+            {data.count} transaction{data.count > 1 ? 's' : ''} recorded
+          </p>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  return (
+    <section
+      aria-labelledby="spending-breakdown-heading"
+      className="p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex flex-col h-full"
+    >
+      {/* Header with Title and Mode Switcher */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-border/50">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h2 id="spending-breakdown-heading" className="text-base sm:text-lg font-bold tracking-tight text-foreground">
+              Spending by Category
+            </h2>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8F5EC] text-[#247040] dark:bg-[#1C3325] dark:text-[#7DE0A2]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#247040] dark:bg-[#7DE0A2]" />
+              <span>Money Out</span>
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">
+            Visual distribution of your monthly expenses across all tracked categories
+          </p>
+        </div>
+
+        {/* View Switcher Controls (Chart vs Data Table) */}
+        <div className="flex items-center gap-2 shrink-0">
+          <div
+            role="group"
+            aria-label="Visualization View Mode"
+            className="flex items-center p-1 bg-secondary/70 border border-border/60 rounded-2xl text-xs"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode('chart')}
+              aria-pressed={viewMode === 'chart'}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
+                viewMode === 'chart'
+                  ? 'bg-[#1B2321] text-white shadow-md dark:bg-[#315446]'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <PieIcon className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Chart</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              aria-pressed={viewMode === 'table'}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-[#1B2321] text-white shadow-md dark:bg-[#315446]'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Data Table</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Screen Reader accessible summary */}
+      <p className="sr-only" aria-live="polite">
+        {screenReaderSummary}
+      </p>
+
+      {/* Content Area */}
+      {!hasData ? (
+        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-muted-foreground min-h-[280px]">
+          <div className="w-14 h-14 rounded-2xl bg-secondary flex items-center justify-center text-muted-foreground/60 mb-3">
+            <BarChart3 className="w-7 h-7 stroke-1.5" aria-hidden="true" />
+          </div>
+          <p className="font-bold text-sm text-foreground">No expenses recorded yet</p>
+          <p className="text-xs max-w-xs mt-1 text-muted-foreground">
+            Add a new expense transaction to see your spending distribution and category share.
+          </p>
+        </div>
+      ) : viewMode === 'chart' ? (
+        /* Visual Recharts Donut + Side Breakdown */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          {/* Left Column: Donut Chart with Center Callout Metric (5 cols) */}
+          <div className="lg:col-span-5 flex flex-col items-center justify-center relative min-h-[280px]">
+            <div className="w-[280px] h-[280px] relative flex items-center justify-center">
+              {isMounted ? (
+                <PieChart width={280} height={280}>
+                  <Pie
+                    data={spendingByCategory}
+                    dataKey="amount"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={72}
+                    outerRadius={108}
+                    paddingAngle={3}
+                    cornerRadius={6}
+                    isAnimationActive={false}
+                    onMouseEnter={(_, index) => setActiveCategoryIndex(index)}
+                    onMouseLeave={() => setActiveCategoryIndex(null)}
+                  >
+                    {spendingByCategory.map((entry, index) => (
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={entry.color}
+                        stroke="var(--card)"
+                        strokeWidth={2}
+                        className="transition-opacity duration-150 cursor-pointer"
+                        style={{
+                          opacity:
+                            activeCategoryIndex === null || activeCategoryIndex === index
+                              ? 1
+                              : 0.45,
+                        }}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip content={<CustomTooltip />} />
+                </PieChart>
+              ) : (
+                /* Instant CSS placeholder avoiding layout shift */
+                <div className="w-52 h-52 rounded-full border-12 border-[#3D6657]/30 border-t-[#3D6657] animate-spin" />
+              )}
+
+              {/* Floating Center Badge inside Donut Hole */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none">
+                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
+                  Total Spent
+                </span>
+                <span className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight mt-0.5">
+                  {isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(totalExpense, currency.symbol, 0)}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-950/90 px-2.5 py-0.5 rounded-full mt-1.5 shadow-xs">
+                  {spendingByCategory.length} Categories
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Sleek Progress Cards for Each Category (7 cols) */}
+          <div className="lg:col-span-7 flex flex-col gap-2.5 w-full">
+            {spendingByCategory.map((item, idx) => {
+              const catDef = CATEGORIES.find((c) => c.name.toLowerCase() === item.name.toLowerCase());
+              const isHovered = activeCategoryIndex === idx;
+
+              return (
+                <div
+                  key={item.name}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleCategoryClick(item.name)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleCategoryClick(item.name);
+                    }
+                  }}
+                  onMouseEnter={() => setActiveCategoryIndex(idx)}
+                  onMouseLeave={() => setActiveCategoryIndex(null)}
+                  title={`Click to view all ${item.name} transactions in ledger`}
+                  className={`p-3 rounded-2xl border transition-all duration-150 cursor-pointer ${
+                    isHovered
+                      ? 'bg-secondary border-[#315446]/40 dark:border-[#7A9A8B]/40 shadow-sm scale-[1.01]'
+                      : 'bg-secondary/40 hover:bg-secondary/70 border-border/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-xs"
+                        style={{ backgroundColor: `${item.color}25` }}
+                      >
+                        <CategoryIcon
+                          name={catDef?.icon || 'CircleEllipsis'}
+                          color={item.color}
+                          className="w-4 h-4"
+                        />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-foreground truncate">
+                          {item.name}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {item.count} transaction{item.count > 1 ? 's' : ''} • click to view
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <div className="flex items-center justify-end gap-2">
+                        <span className="text-xs font-extrabold text-foreground">
+                          {isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(item.amount, currency.symbol)}
+                        </span>
+                        <span
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-lg text-white shrink-0 shadow-xs"
+                          style={{ backgroundColor: item.color }}
+                        >
+                          {item.percentage}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Horizontal Progress Bar matching Dashboard style */}
+                  <div className="w-full h-1.5 bg-background/80 dark:bg-card rounded-full overflow-hidden mt-2.5">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${item.percentage}%`,
+                        backgroundColor: item.color,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        /* Accessible Data Table View (WCAG 2.1 AA Compliant) */
+        <div className="flex-1 overflow-x-auto rounded-2xl border border-border/60">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Spending by Category Data Table</caption>
+            <thead>
+              <tr className="border-b border-border/80 bg-secondary/50 text-[11px] uppercase tracking-wider text-muted-foreground">
+                <th scope="col" className="py-3 px-4 font-bold">Category</th>
+                <th scope="col" className="py-3 px-3 text-right font-bold">Transactions</th>
+                <th scope="col" className="py-3 px-4 text-right font-bold">Total Amount</th>
+                <th scope="col" className="py-3 px-4 text-right font-bold">Share</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {spendingByCategory.map((row) => {
+                const catDef = CATEGORIES.find((c) => c.name.toLowerCase() === row.name.toLowerCase());
+                return (
+                  <tr
+                    key={row.name}
+                    onClick={() => handleCategoryClick(row.name)}
+                    className="hover:bg-secondary/60 cursor-pointer transition-colors"
+                    title={`Click to view ${row.name} records in ledger`}
+                  >
+                    <td className="py-3 px-4 font-semibold flex items-center gap-2.5 text-foreground">
+                      <span
+                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-xs"
+                        style={{ backgroundColor: `${row.color}25` }}
+                      >
+                        <CategoryIcon
+                          name={catDef?.icon || 'CircleEllipsis'}
+                          color={row.color}
+                          className="w-4 h-4"
+                        />
+                      </span>
+                      <span>{row.name}</span>
+                    </td>
+                    <td className="py-3 px-3 text-right text-xs text-muted-foreground font-medium">
+                      {row.count} record{row.count > 1 ? 's' : ''}
+                    </td>
+                    <td className="py-3 px-4 text-right font-bold text-foreground">
+                      {isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(row.amount, currency.symbol)}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <span
+                        className="inline-block px-2.5 py-0.5 rounded-lg text-[11px] font-bold text-white shadow-xs"
+                        style={{ backgroundColor: row.color }}
+                      >
+                        {row.percentage}%
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+});

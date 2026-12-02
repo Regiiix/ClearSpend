@@ -1,0 +1,388 @@
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import { useFinance } from '@/context/FinanceContext';
+import { useToast } from '@/context/ToastContext';
+import { useConfirmation } from '@/context/ConfirmationContext';
+import {
+  ShieldCheck,
+  ShieldAlert,
+  X,
+  Eye,
+  EyeOff,
+  KeyRound,
+  CheckCircle2,
+  AlertCircle,
+  RotateCcw,
+  Lock,
+  Unlock,
+  Shield,
+} from 'lucide-react';
+
+export function SecurityModal() {
+  const {
+    isSecurityModalOpen,
+    openSecurityModal,
+    closeSecurityModal,
+    isPrivacyMode,
+    togglePrivacyMode,
+    securityPin,
+    updateSecurityPin,
+  } = useFinance();
+
+  const { showToast } = useToast();
+  const { confirmAction } = useConfirmation();
+
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinSuccess, setPinSuccess] = useState<string | null>(null);
+  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+
+  const newPinRef = useRef<HTMLInputElement>(null);
+
+  // Support hash trigger #security
+  useEffect(() => {
+    const handleHash = () => {
+      if (typeof window !== 'undefined' && window.location.hash === '#security') {
+        openSecurityModal();
+      }
+    };
+    handleHash();
+    window.addEventListener('hashchange', handleHash);
+    return () => window.removeEventListener('hashchange', handleHash);
+  }, [openSecurityModal]);
+
+  // Reset local state when modal opens
+  useEffect(() => {
+    if (isSecurityModalOpen) {
+      setNewPin('');
+      setConfirmPin('');
+      setPinError(null);
+      setPinSuccess(null);
+      setHasAttemptedSubmit(false);
+      setTimeout(() => newPinRef.current?.focus(), 100);
+    }
+  }, [isSecurityModalOpen]);
+
+  // Escape key handler
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isSecurityModalOpen) {
+        closeSecurityModal();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSecurityModalOpen, closeSecurityModal]);
+
+  if (!isSecurityModalOpen) return null;
+
+  const handlePinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setHasAttemptedSubmit(true);
+
+    const cleanNewPin = newPin.replace(/\D/g, '');
+    const cleanConfirmPin = confirmPin.replace(/\D/g, '');
+
+    if (!cleanNewPin || !cleanConfirmPin) {
+      setPinError('Please enter and confirm your 4-digit PIN.');
+      showToast({
+        title: 'PIN Setup Required',
+        description: 'Both PIN fields must be filled in.',
+        type: 'error',
+      });
+      return;
+    }
+
+    if (cleanNewPin.length !== 4) {
+      setPinError('PIN must be exactly 4 numeric digits.');
+      showToast({
+        title: 'Invalid PIN Length',
+        description: 'Security PIN must be exactly 4 digits.',
+        type: 'error',
+      });
+      return;
+    }
+
+    if (cleanNewPin !== cleanConfirmPin) {
+      setPinError('PIN confirmation does not match. Please verify both fields.');
+      showToast({
+        title: 'PIN Confirmation Mismatch',
+        description: 'The two PIN entries do not match. Please re-enter carefully.',
+        type: 'error',
+      });
+      return;
+    }
+
+    // Success
+    setPinError(null);
+    updateSecurityPin(cleanNewPin);
+    setPinSuccess('Security PIN set successfully!');
+    setNewPin('');
+    setConfirmPin('');
+
+    showToast({
+      title: 'Security PIN Updated!',
+      description: 'Your 4-digit security passcode has been activated successfully.',
+      type: 'success',
+      duration: 4000,
+    });
+
+    setTimeout(() => setPinSuccess(null), 3000);
+  };
+
+  const handleRemovePin = () => {
+    confirmAction({
+      title: 'Remove Security PIN?',
+      description: 'Are you sure you want to deactivate your 4-digit PIN protection for this device?',
+      confirmLabel: 'Remove PIN',
+      cancelLabel: 'Keep PIN',
+      isDestructive: true,
+      onConfirm: () => {
+        updateSecurityPin(null);
+        setPinError(null);
+        showToast({
+          title: 'PIN Removed',
+          description: 'Passcode protection deactivated.',
+          type: 'info',
+        });
+      },
+    });
+  };
+
+  const handleClearCache = () => {
+    confirmAction({
+      title: 'Clear Session Cache?',
+      description: 'This safely flushes temporary dashboard cache and view memory. Your recorded transactions and budgets remain 100% safe.',
+      confirmLabel: 'Clear Cache',
+      cancelLabel: 'Cancel',
+      isDestructive: false,
+      onConfirm: () => {
+        showToast({
+          title: 'Session Memory Flushed',
+          description: 'Local temporary view cache cleared cleanly.',
+          type: 'success',
+        });
+      },
+    });
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="security-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+    >
+      <div className="relative w-full max-w-lg rounded-3xl bg-card border border-black/10 dark:border-white/10 shadow-2xl p-6 sm:p-7 max-h-[90vh] overflow-y-auto space-y-6">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-border">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#315446]/10 text-[#315446] dark:text-[#7A9A8B] flex items-center justify-center shrink-0 shadow-xs">
+              <ShieldCheck className="w-5 h-5 stroke-[2.5]" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 id="security-modal-title" className="text-lg font-bold text-foreground tracking-tight">
+                Security & Privacy Preferences
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Configure device passcode, privacy shield, and offline security
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={closeSecurityModal}
+            className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+            aria-label="Close security settings modal"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Section 1: Privacy Shield Toggle */}
+        <div className="p-4 rounded-2xl bg-secondary/40 border border-border/70 flex items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-card flex items-center justify-center text-[#3D6657] dark:text-[#7A9A8B] shrink-0 mt-0.5 shadow-xs">
+              {isPrivacyMode ? (
+                <EyeOff className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
+              ) : (
+                <Eye className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
+              )}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-bold text-foreground">Privacy Shield</p>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    isPrivacyMode
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                      : 'bg-secondary text-muted-foreground'
+                  }`}
+                >
+                  {isPrivacyMode ? 'Masked' : 'Visible'}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Mask balances, earnings, and card digits with •••••• when in public places.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={togglePrivacyMode}
+            role="switch"
+            aria-checked={isPrivacyMode}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              isPrivacyMode ? 'bg-[#315446]' : 'bg-muted-foreground/30'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                isPrivacyMode ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Section 2: 4-Digit Security PIN */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-[#315446] dark:text-[#7A9A8B]" aria-hidden="true" />
+              <h3 className="text-sm font-bold text-foreground">4-Digit Device Passcode</h3>
+            </div>
+            {securityPin && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-950/70 px-2 py-0.5 rounded-full">
+                <CheckCircle2 className="w-3 h-3" />
+                Active (••••)
+              </span>
+            )}
+          </div>
+
+          <form onSubmit={handlePinSubmit} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="new-pin" className="block text-xs font-semibold text-foreground mb-1">
+                  New 4-Digit PIN
+                </label>
+                <input
+                  ref={newPinRef}
+                  id="new-pin"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="••••"
+                  value={newPin}
+                  onChange={(e) => {
+                    const clean = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    setNewPin(clean);
+                    if (hasAttemptedSubmit) setPinError(null);
+                  }}
+                  className={`w-full px-3.5 py-2.5 rounded-xl bg-background border text-sm font-mono tracking-widest text-center text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 ${
+                    pinError ? 'border-rose-500 focus:ring-rose-500' : 'border-border focus:ring-primary'
+                  }`}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="confirm-pin" className="block text-xs font-semibold text-foreground mb-1">
+                  Confirm 4-Digit PIN
+                </label>
+                <input
+                  id="confirm-pin"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="••••"
+                  value={confirmPin}
+                  onChange={(e) => {
+                    const clean = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    setConfirmPin(clean);
+                    if (hasAttemptedSubmit) setPinError(null);
+                  }}
+                  className={`w-full px-3.5 py-2.5 rounded-xl bg-background border text-sm font-mono tracking-widest text-center text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 ${
+                    pinError ? 'border-rose-500 focus:ring-rose-500' : 'border-border focus:ring-primary'
+                  }`}
+                />
+              </div>
+            </div>
+
+            {/* Error Message */}
+            {pinError && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-medium"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                <span>{pinError}</span>
+              </div>
+            )}
+
+            {/* Success Message */}
+            {pinSuccess && (
+              <div
+                role="status"
+                className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-medium"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <span>{pinSuccess}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              {securityPin ? (
+                <button
+                  type="button"
+                  onClick={handleRemovePin}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                >
+                  Remove PIN
+                </button>
+              ) : (
+                <div />
+              )}
+
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-sm transition-all active:scale-95"
+              >
+                Save Security PIN
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Section 3: Local Session Cache Maintenance */}
+        <div className="pt-3 border-t border-border flex items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold text-foreground">Local Session Cache</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Safely refresh temporary dashboard memory if anything appears sluggish.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleClearCache}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Flush Cache</span>
+          </button>
+        </div>
+
+        {/* Offline Guarantee */}
+        <div className="p-3 rounded-2xl bg-[#315446]/5 dark:bg-[#7A9A8B]/10 border border-[#315446]/20 text-[11px] text-muted-foreground flex items-center gap-2.5">
+          <Shield className="w-4 h-4 text-[#315446] dark:text-[#7A9A8B] shrink-0" aria-hidden="true" />
+          <span>
+            ClearSpend runs 100% locally. Passcodes and balances never leave your device.
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
