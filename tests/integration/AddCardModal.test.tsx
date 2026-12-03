@@ -43,12 +43,15 @@ describe('Integration Test: AddCardModal & WalletCardsWidget', () => {
     const addCardBtn = screen.getByRole('button', { name: /add new card/i });
     fireEvent.click(addCardBtn);
 
-    // Dialog should open
+    // Dialog should open as native <dialog>
+    const dialogEl = screen.getByRole('dialog');
+    expect(dialogEl.tagName).toBe('DIALOG');
     const modalHeading = await screen.findByRole('heading', { name: /add new card/i });
     expect(modalHeading).toBeInTheDocument();
 
     const numberInput = screen.getByLabelText(/card number/i);
     const nameInput = screen.getByLabelText(/cardholder name/i);
+    const expiryInput = screen.getByLabelText(/expiry/i);
     const submitBtn = screen.getByRole('button', { name: /save card to wallet/i });
 
     // 1. Test validation failure on empty/short card number
@@ -68,9 +71,10 @@ describe('Integration Test: AddCardModal & WalletCardsWidget', () => {
       expect(screen.getAllByText(/name can only contain letters/i).length).toBeGreaterThanOrEqual(1);
     });
 
-    // 3. Enter valid inputs
+    // 3. Enter valid inputs including custom expiry
     fireEvent.change(nameInput, { target: { value: 'Maria Santos' } });
     fireEvent.change(numberInput, { target: { value: '4532 1122 3344 5566' } });
+    fireEvent.change(expiryInput, { target: { value: '11/30' } });
 
     // Submit form
     fireEvent.click(submitBtn);

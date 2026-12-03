@@ -1,15 +1,18 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useFinance } from '@/context/FinanceContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
+import { useToast } from '@/context/ToastContext';
 import { TransactionItem } from '@/components/transactions/TransactionItem';
 import { TransactionFilters } from '@/components/transactions/TransactionFilters';
 import { FilterOptions, Transaction } from '@/lib/types';
-import { PlusCircle, Receipt, ArrowDownRight, ArrowUpRight, CheckCircle2, X } from 'lucide-react';
+import { PlusCircle, Receipt, ArrowDownRight, ArrowUpRight, CheckCircle2, X, Download } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 
-export default function TransactionsPage() {
+function TransactionsPageContent() {
+  const searchParams = useSearchParams();
   const {
     transactions,
     currency,
@@ -18,16 +21,34 @@ export default function TransactionsPage() {
     searchQuery,
     lastAddedTx,
     clearLastAddedTx,
+    isPrivacyMode,
+    exportTransactionsCSV,
   } = useFinance();
 
   const { confirmAction } = useConfirmation();
+  const { showToast } = useToast();
 
-  const [filters, setFilters] = useState<FilterOptions>({
-    search: searchQuery || '',
-    type: 'all',
-    category: 'all',
+  const urlType = searchParams.get('type');
+  const urlSearch = searchParams.get('search') || searchParams.get('q');
+  const urlCategory = searchParams.get('category');
+
+  const [filters, setFilters] = useState<FilterOptions>(() => ({
+    search: urlSearch ?? searchQuery ?? '',
+    type: urlType === 'income' || urlType === 'expense' ? urlType : 'all',
+    category: urlCategory || 'all',
+    month: 'all',
     sortBy: 'date-desc',
-  });
+  }));
+
+  // Sync URL query params (?type=income|expense, ?category=..., ?search=...)
+  useEffect(() => {
+    setFilters((prev) => ({
+      ...prev,
+      type: urlType === 'income' || urlType === 'expense' ? urlType : prev.type,
+      category: urlCategory || prev.category,
+      search: urlSearch !== null ? urlSearch : prev.search,
+    }));
+  }, [urlType, urlCategory, urlSearch]);
 
   // Sync if global search in top header changes
   useEffect(() => {
@@ -40,7 +61,6 @@ export default function TransactionsPage() {
   const filteredTransactions = useMemo(() => {
     return transactions
       .filter((tx) => {
-        // Search filter (note or category)
         if (filters.search.trim()) {
           const q = filters.search.toLowerCase();
           const matchCategory = tx.category.toLowerCase().includes(q);
@@ -48,13 +68,15 @@ export default function TransactionsPage() {
           if (!matchCategory && !matchNote) return false;
         }
 
-        // Type filter
         if (filters.type !== 'all' && tx.type !== filters.type) {
           return false;
         }
 
-        // Category filter
         if (filters.category !== 'all' && tx.category !== filters.category) {
+          return false;
+        }
+
+        if (filters.month && filters.month !== 'all' && !tx.date?.startsWith(filters.month)) {
           return false;
         }
 
@@ -93,12 +115,12 @@ export default function TransactionsPage() {
   };
 
   const handleDeleteWithConfirmation = (tx: Transaction) => {
+    const amountDisplay = isPrivacyMode
+      ? `${currency.symbol}••••••`
+      : formatCurrency(tx.amount, currency.symbol);
     confirmAction({
       title: 'Delete Transaction Record?',
-      description: `Are you sure you want to remove this ${tx.type === 'income' ? 'income' : 'expense'} transaction of ${formatCurrency(
-        tx.amount,
-        currency.symbol
-      )} for ${tx.category}? You can still undo this immediately after deleting.`,
+      description: `Are you sure you want to remove this ${tx.type === 'income' ? 'income' : 'expense'} transaction of ${amountDisplay} for ${tx.category}? You can still undo this immediately after deleting.`,
       confirmLabel: 'Delete Record',
       cancelLabel: 'Keep Record',
       isDestructive: true,
@@ -107,6 +129,35 @@ export default function TransactionsPage() {
       },
     });
   };
+
+  const handleExportCSV = () => {
+    try {
+      const csv = exportTransactionsCSV();
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `clearspend-ledger-${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast({
+        title: 'CSV Exported',
+        description: `Downloaded ${transactions.length} transactions as CSV.`,
+        type: 'success',
+      });
+    } catch {
+      showToast({
+        title: 'Export Failed',
+        description: 'Could not generate CSV file.',
+        type: 'error',
+      });
+    }
+  };
+
+  const maskOrFormat = (val: number) =>
+    isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(val, currency.symbol);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -121,14 +172,26 @@ export default function TransactionsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openAddModal()}
-          className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#315446] hover:bg-[#264338] text-white font-bold text-sm shadow-md transition-all active:scale-95 touch-target focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-        >
-          <PlusCircle className="w-5 h-5" aria-hidden="true" />
-          <span>Add Transaction</span>
-        </button>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            disabled={transactions.length === 0}
+            className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-border bg-card hover:bg-secondary text-foreground font-semibold text-xs shadow-sm transition-colors touch-target focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+          >
+            <Download className="w-4 h-4" aria-hidden="true" />
+            <span>Export CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openAddModal()}
+            className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#315446] hover:bg-[#264338] text-white font-bold text-sm shadow-md transition-all active:scale-95 touch-target focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          >
+            <PlusCircle className="w-5 h-5" aria-hidden="true" />
+            <span>Add Transaction</span>
+          </button>
+        </div>
       </div>
 
       {/* High-Visibility Success Notification Banner for Newly Recorded Transaction */}
@@ -147,14 +210,14 @@ export default function TransactionsPage() {
                 New Transaction Recorded Successfully!
               </p>
               <p className="text-xs sm:text-sm text-emerald-800 dark:text-emerald-300 mt-1">
-                Added <strong className="font-bold underline">{formatCurrency(lastAddedTx.amount, currency.symbol)}</strong> ({lastAddedTx.category}) as {lastAddedTx.type === 'income' ? 'Money In' : 'Money Out'}{lastAddedTx.note ? ` • "${lastAddedTx.note}"` : ''} on {lastAddedTx.date}.
+                Added <strong className="font-bold underline tabular-nums">{maskOrFormat(lastAddedTx.amount)}</strong> ({lastAddedTx.category}) as {lastAddedTx.type === 'income' ? 'Money In' : 'Money Out'}{lastAddedTx.note ? ` • "${lastAddedTx.note}"` : ''} on {lastAddedTx.date}.
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={clearLastAddedTx}
-            className="p-1.5 rounded-xl text-emerald-800 hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-emerald-100 hover:bg-emerald-100 dark:hover:bg-emerald-900 transition-colors"
+            className="p-2 rounded-xl text-emerald-800 hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-emerald-100 hover:bg-emerald-100 dark:hover:bg-emerald-900 transition-colors touch-target flex items-center justify-center"
             aria-label="Dismiss transaction success notification"
           >
             <X className="w-4 h-4" aria-hidden="true" />
@@ -171,19 +234,19 @@ export default function TransactionsPage() {
 
       {/* Filter Summary Metrics */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-muted-foreground">
-        <span>
+        <span className="tabular-nums">
           Showing <strong className="text-foreground">{filteredTransactions.length}</strong> of{' '}
           {transactions.length} total records
         </span>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 tabular-nums">
           <span className="flex items-center gap-1 text-[#226E3F] dark:text-[#7DE0A2] font-semibold">
             <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>+{formatCurrency(filteredIncome, currency.symbol)}</span>
+            <span>+{maskOrFormat(filteredIncome)}</span>
           </span>
           <span className="flex items-center gap-1 text-[#B83838] dark:text-[#F3989B] font-semibold">
             <ArrowDownRight className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>-{formatCurrency(filteredExpense, currency.symbol)}</span>
+            <span>-{maskOrFormat(filteredExpense)}</span>
           </span>
         </div>
       </div>
@@ -199,7 +262,7 @@ export default function TransactionsPage() {
           <button
             type="button"
             onClick={() =>
-              setFilters({ search: '', type: 'all', category: 'all', sortBy: 'date-desc' })
+              setFilters({ search: '', type: 'all', category: 'all', month: 'all', sortBy: 'date-desc' })
             }
             className="px-4 py-2 rounded-xl bg-secondary text-secondary-foreground text-xs font-semibold hover:bg-secondary/80 touch-target"
           >
@@ -223,5 +286,21 @@ export default function TransactionsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function TransactionsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-4 animate-pulse">
+          <div className="h-10 w-64 rounded-2xl bg-card" />
+          <div className="h-28 rounded-2xl bg-card" />
+          <div className="h-20 rounded-3xl bg-card" />
+        </div>
+      }
+    >
+      <TransactionsPageContent />
+    </Suspense>
   );
 }

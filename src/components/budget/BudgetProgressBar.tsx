@@ -14,34 +14,38 @@ interface BudgetProgressBarProps {
 }
 
 export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarProps) {
-  const { currency } = useFinance();
+  const { currency, isPrivacyMode } = useFinance();
   const cat = getCategoryDetails(goal.category);
 
-  const percentage = Math.round((goal.currentSpent / goal.limitAmount) * 100);
+  const percentage =
+    goal.limitAmount > 0 ? Math.round((goal.currentSpent / goal.limitAmount) * 100) : 0;
   const remaining = goal.limitAmount - goal.currentSpent;
-  const isOver = goal.currentSpent > goal.limitAmount;
-  const isNear = percentage >= 75 && percentage <= 100;
+  const isOver = goal.limitAmount > 0 && goal.currentSpent > goal.limitAmount;
+  const isNear = !isOver && percentage >= 75;
+
+  const maskOrFormat = (val: number) =>
+    isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(val, currency.symbol);
 
   // Determine color and status indicator (color-blind friendly with explicit status label)
   let statusColor = 'bg-[#226E3F]';
   let badgeStyle = 'bg-[#E8F5EC] text-[#247040] dark:bg-[#1C3325] dark:text-[#7DE0A2] border-emerald-200 dark:border-emerald-800';
-  let statusText = `${percentage}% used &bull; On Track`;
+  let statusText = `${percentage}% used • On Track`;
   let StatusIcon = CheckCircle;
 
   if (isOver) {
     statusColor = 'bg-[#B83838]';
     badgeStyle = 'bg-[#FDECEC] text-[#C23C3C] dark:bg-[#381E22] dark:text-[#F3989B] border-rose-200 dark:border-rose-800';
-    statusText = `Over by ${formatCurrency(Math.abs(remaining), currency.symbol)}`;
+    statusText = `Over by ${maskOrFormat(Math.abs(remaining))}`;
     StatusIcon = AlertCircle;
   } else if (isNear) {
     statusColor = 'bg-amber-500';
     badgeStyle = 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';
-    statusText = `${percentage}% used &bull; Nearing Limit`;
+    statusText = `${percentage}% used • Nearing Limit`;
     StatusIcon = AlertTriangle;
   }
 
-  // Cap visual bar width at 100%
-  const barWidth = Math.min(percentage, 100);
+  // Cap visual bar width between 0% and 100%
+  const barWidth = Math.min(Math.max(percentage, 0), 100);
 
   return (
     <article
@@ -61,8 +65,8 @@ export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarP
             <h3 id={`budget-goal-${goal.id}`} className="font-bold text-sm text-foreground">
               {goal.category}
             </h3>
-            <p className="text-xs text-muted-foreground">
-              Budget Cap: {formatCurrency(goal.limitAmount, currency.symbol)}
+            <p className="text-xs text-muted-foreground tabular-nums">
+              Budget Cap: {maskOrFormat(goal.limitAmount)}
             </p>
           </div>
         </div>
@@ -71,12 +75,12 @@ export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarP
         <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
           <span
             className={cn(
-              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border',
+              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border tabular-nums',
               badgeStyle
             )}
           >
             <StatusIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span dangerouslySetInnerHTML={{ __html: statusText }} />
+            <span>{statusText}</span>
           </span>
 
           {/* Quick Actions */}
@@ -84,7 +88,7 @@ export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarP
             <button
               type="button"
               onClick={() => onEdit(goal)}
-              className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-2 focus-visible:ring-primary touch-target"
+              className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-2 focus-visible:ring-primary touch-target flex items-center justify-center"
               aria-label={`Edit ${goal.category} budget limit`}
               title="Edit Budget Target"
             >
@@ -93,7 +97,7 @@ export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarP
             <button
               type="button"
               onClick={() => onDelete(goal)}
-              className="p-1.5 rounded-xl text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 focus-visible:ring-2 focus-visible:ring-rose-500 touch-target"
+              className="p-2 rounded-xl text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 focus-visible:ring-2 focus-visible:ring-rose-500 touch-target flex items-center justify-center"
               aria-label={`Delete ${goal.category} budget limit`}
               title="Remove Budget Target"
             >
@@ -120,18 +124,18 @@ export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarP
         </div>
 
         {/* Supporting text under progress bar */}
-        <div className="flex items-center justify-between text-xs text-muted-foreground mt-2">
+        <div className="flex items-center justify-between text-xs text-muted-foreground mt-2 tabular-nums">
           <span>
-            Spent: <strong className="text-foreground">{formatCurrency(goal.currentSpent, currency.symbol)}</strong>
+            Spent: <strong className="text-foreground">{maskOrFormat(goal.currentSpent)}</strong>
           </span>
           <span>
             {isOver ? (
               <span className="text-[#B83838] dark:text-[#F3989B] font-bold">
-                Over by {formatCurrency(Math.abs(remaining), currency.symbol)}
+                Over by {maskOrFormat(Math.abs(remaining))}
               </span>
             ) : (
               <span>
-                Remaining: <strong className="text-foreground">{formatCurrency(remaining, currency.symbol)}</strong>
+                Remaining: <strong className="text-foreground">{maskOrFormat(remaining)}</strong>
               </span>
             )}
           </span>

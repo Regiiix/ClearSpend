@@ -62,7 +62,7 @@ export const Sidebar = memo(function Sidebar() {
               className={cn(
                 'w-full py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center transition-all duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-95 cursor-pointer',
                 isActive
-                  ? 'bg-[#1B2321] text-white shadow-md'
+                  ? 'bg-[#1B2321] dark:bg-primary text-white shadow-md'
                   : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
               )}
               title={item.name}

@@ -6,7 +6,6 @@ import { useToast } from '@/context/ToastContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
 import {
   ShieldCheck,
-  ShieldAlert,
   X,
   Eye,
   EyeOff,
@@ -15,7 +14,6 @@ import {
   AlertCircle,
   RotateCcw,
   Lock,
-  Unlock,
   Shield,
 } from 'lucide-react';
 
@@ -28,6 +26,8 @@ export function SecurityModal() {
     togglePrivacyMode,
     securityPin,
     updateSecurityPin,
+    lockApp,
+    resetSessionState,
   } = useFinance();
 
   const { showToast } = useToast();
@@ -39,9 +39,9 @@ export function SecurityModal() {
   const [pinSuccess, setPinSuccess] = useState<string | null>(null);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const newPinRef = useRef<HTMLInputElement>(null);
 
-  // Support hash trigger #security
   useEffect(() => {
     const handleHash = () => {
       if (typeof window !== 'undefined' && window.location.hash === '#security') {
@@ -53,7 +53,6 @@ export function SecurityModal() {
     return () => window.removeEventListener('hashchange', handleHash);
   }, [openSecurityModal]);
 
-  // Reset local state when modal opens
   useEffect(() => {
     if (isSecurityModalOpen) {
       setNewPin('');
@@ -61,20 +60,15 @@ export function SecurityModal() {
       setPinError(null);
       setPinSuccess(null);
       setHasAttemptedSubmit(false);
-      setTimeout(() => newPinRef.current?.focus(), 100);
+
+      if (dialogRef.current && !dialogRef.current.open) {
+        dialogRef.current.showModal();
+      }
+      setTimeout(() => newPinRef.current?.focus(), 50);
+    } else if (dialogRef.current?.open) {
+      dialogRef.current.close();
     }
   }, [isSecurityModalOpen]);
-
-  // Escape key handler
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isSecurityModalOpen) {
-        closeSecurityModal();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSecurityModalOpen, closeSecurityModal]);
 
   if (!isSecurityModalOpen) return null;
 
@@ -115,7 +109,6 @@ export function SecurityModal() {
       return;
     }
 
-    // Success
     setPinError(null);
     updateSecurityPin(cleanNewPin);
     setPinSuccess('Security PIN set successfully!');
@@ -151,35 +144,37 @@ export function SecurityModal() {
     });
   };
 
-  const handleClearCache = () => {
+  const handleResetViewState = () => {
     confirmAction({
-      title: 'Clear Session Cache?',
-      description: 'This safely flushes temporary dashboard cache and view memory. Your recorded transactions and budgets remain 100% safe.',
-      confirmLabel: 'Clear Cache',
+      title: 'Reset Active Filters & Notices?',
+      description: 'This resets active search queries, notification banners, and period selection without touching your saved transactions or budgets.',
+      confirmLabel: 'Reset View',
       cancelLabel: 'Cancel',
       isDestructive: false,
       onConfirm: () => {
-        showToast({
-          title: 'Session Memory Flushed',
-          description: 'Local temporary view cache cleared cleanly.',
-          type: 'success',
-        });
+        resetSessionState();
       },
     });
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      onCancel={(e) => {
+        e.preventDefault();
+        closeSecurityModal();
+      }}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) closeSecurityModal();
+      }}
       aria-labelledby="security-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-lg p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
-      <div className="relative w-full max-w-lg rounded-3xl bg-card border border-black/10 dark:border-white/10 shadow-2xl p-6 sm:p-7 max-h-[90vh] overflow-y-auto space-y-6">
+      <div className="relative w-full rounded-t-3xl sm:rounded-3xl bg-card text-card-foreground border border-black/10 dark:border-white/10 shadow-2xl p-6 sm:p-7 max-h-[90vh] overflow-y-auto space-y-6">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-border">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#315446]/10 text-[#315446] dark:text-[#7A9A8B] flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-10 h-10 rounded-2xl bg-[#315446]/10 text-[#315446] dark:text-[#7A9A8B] flex items-center justify-center shrink-0 shadow-sm">
               <ShieldCheck className="w-5 h-5 stroke-[2.5]" aria-hidden="true" />
             </div>
             <div>
@@ -195,7 +190,7 @@ export function SecurityModal() {
           <button
             type="button"
             onClick={closeSecurityModal}
-            className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors touch-target flex items-center justify-center"
             aria-label="Close security settings modal"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -205,7 +200,7 @@ export function SecurityModal() {
         {/* Section 1: Privacy Shield Toggle */}
         <div className="p-4 rounded-2xl bg-secondary/40 border border-border/70 flex items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-card flex items-center justify-center text-[#3D6657] dark:text-[#7A9A8B] shrink-0 mt-0.5 shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-card flex items-center justify-center text-[#3D6657] dark:text-[#7A9A8B] shrink-0 mt-0.5 shadow-sm">
               {isPrivacyMode ? (
                 <EyeOff className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
               ) : (
@@ -226,7 +221,7 @@ export function SecurityModal() {
                 </span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Mask balances, earnings, and card digits with •••••• when in public places.
+                Mask balances, earnings, and card digits with •••••• across all screens.
               </p>
             </div>
           </div>
@@ -236,6 +231,7 @@ export function SecurityModal() {
             onClick={togglePrivacyMode}
             role="switch"
             aria-checked={isPrivacyMode}
+            aria-label="Toggle Privacy Shield"
             className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isPrivacyMode ? 'bg-[#315446]' : 'bg-muted-foreground/30'
             }`}
@@ -258,7 +254,7 @@ export function SecurityModal() {
             </div>
             {securityPin && (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-950/70 px-2 py-0.5 rounded-full">
-                <CheckCircle2 className="w-3 h-3" />
+                <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                 Active (••••)
               </span>
             )}
@@ -283,7 +279,7 @@ export function SecurityModal() {
                     setNewPin(clean);
                     if (hasAttemptedSubmit) setPinError(null);
                   }}
-                  className={`w-full px-3.5 py-2.5 rounded-xl bg-background border text-sm font-mono tracking-widest text-center text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 ${
+                  className={`w-full px-3.5 py-2.5 rounded-xl bg-background border text-sm font-mono tracking-widest text-center text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 touch-target ${
                     pinError ? 'border-rose-500 focus:ring-rose-500' : 'border-border focus:ring-primary'
                   }`}
                 />
@@ -305,14 +301,13 @@ export function SecurityModal() {
                     setConfirmPin(clean);
                     if (hasAttemptedSubmit) setPinError(null);
                   }}
-                  className={`w-full px-3.5 py-2.5 rounded-xl bg-background border text-sm font-mono tracking-widest text-center text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 ${
+                  className={`w-full px-3.5 py-2.5 rounded-xl bg-background border text-sm font-mono tracking-widest text-center text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 touch-target ${
                     pinError ? 'border-rose-500 focus:ring-rose-500' : 'border-border focus:ring-primary'
                   }`}
                 />
               </div>
             </div>
 
-            {/* Error Message */}
             {pinError && (
               <div
                 role="alert"
@@ -323,7 +318,6 @@ export function SecurityModal() {
               </div>
             )}
 
-            {/* Success Message */}
             {pinSuccess && (
               <div
                 role="status"
@@ -334,22 +328,32 @@ export function SecurityModal() {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3 pt-1">
-              {securityPin ? (
-                <button
-                  type="button"
-                  onClick={handleRemovePin}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                >
-                  Remove PIN
-                </button>
-              ) : (
-                <div />
-              )}
+            <div className="flex items-center justify-between gap-2.5 pt-1 flex-wrap">
+              <div className="flex items-center gap-2">
+                {securityPin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleRemovePin}
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors touch-target"
+                    >
+                      Remove PIN
+                    </button>
+                    <button
+                      type="button"
+                      onClick={lockApp}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground text-xs font-bold transition-colors touch-target"
+                    >
+                      <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Lock App Now</span>
+                    </button>
+                  </>
+                )}
+              </div>
 
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-sm transition-all active:scale-95"
+                className="px-4 py-2 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-sm transition-all active:scale-95 touch-target"
               >
                 Save Security PIN
               </button>
@@ -357,21 +361,21 @@ export function SecurityModal() {
           </form>
         </div>
 
-        {/* Section 3: Local Session Cache Maintenance */}
+        {/* Section 3: Reset Active View State */}
         <div className="pt-3 border-t border-border flex items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-bold text-foreground">Local Session Cache</p>
+            <p className="text-xs font-bold text-foreground">Reset Filters & Notices</p>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              Safely refresh temporary dashboard memory if anything appears sluggish.
+              Clear active search filters, banners, and reset period view without removing records.
             </p>
           </div>
           <button
             type="button"
-            onClick={handleClearCache}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors"
+            onClick={handleResetViewState}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors touch-target shrink-0"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Flush Cache</span>
+            <span>Reset View</span>
           </button>
         </div>
 
@@ -379,10 +383,10 @@ export function SecurityModal() {
         <div className="p-3 rounded-2xl bg-[#315446]/5 dark:bg-[#7A9A8B]/10 border border-[#315446]/20 text-[11px] text-muted-foreground flex items-center gap-2.5">
           <Shield className="w-4 h-4 text-[#315446] dark:text-[#7A9A8B] shrink-0" aria-hidden="true" />
           <span>
-            ClearSpend runs 100% locally. Passcodes and balances never leave your device.
+            ClearSpend runs locally in your browser. Financial records and PIN settings stay on this device.
           </span>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

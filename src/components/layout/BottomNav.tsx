@@ -49,7 +49,7 @@ export const BottomNav = memo(function BottomNav() {
               className={cn(
                 'flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all touch-target active:scale-95 cursor-pointer',
                 isActive
-                  ? 'bg-[#1B2321] text-white shadow-md scale-105'
+                  ? 'bg-[#1B2321] dark:bg-primary text-white shadow-md scale-105'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >

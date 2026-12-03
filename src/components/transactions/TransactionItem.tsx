@@ -14,9 +14,15 @@ interface TransactionItemProps {
 }
 
 export function TransactionItem({ transaction, onEdit, onDelete }: TransactionItemProps) {
-  const { currency } = useFinance();
+  const { currency, isPrivacyMode } = useFinance();
   const cat = getCategoryDetails(transaction.category);
   const isIncome = transaction.type === 'income';
+
+  const amountText = isPrivacyMode
+    ? `${currency.symbol}••••••`
+    : formatCurrency(transaction.amount, currency.symbol);
+
+  const ariaAmountLabel = isPrivacyMode ? 'hidden amount' : amountText;
 
   return (
     <div
@@ -49,12 +55,11 @@ export function TransactionItem({ transaction, onEdit, onDelete }: TransactionIt
         <div className="text-right">
           <p
             className={cn(
-              'text-sm sm:text-base font-bold tracking-tight',
+              'text-sm sm:text-base font-bold tracking-tight tabular-nums',
               isIncome ? 'text-[#226E3F] dark:text-[#7DE0A2]' : 'text-[#B83838] dark:text-[#F3989B]'
             )}
           >
-            {isIncome ? '+' : '-'}
-            {formatCurrency(transaction.amount, currency.symbol)}
+            {isPrivacyMode ? amountText : `${isIncome ? '+' : '-'}${amountText}`}
           </p>
           <span className="text-[9px] sm:text-[10px] uppercase font-semibold text-muted-foreground tracking-wider block">
             {isIncome ? 'Money In' : 'Money Out'}
@@ -66,11 +71,8 @@ export function TransactionItem({ transaction, onEdit, onDelete }: TransactionIt
           <button
             type="button"
             onClick={() => onEdit(transaction)}
-            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-2 focus-visible:ring-primary touch-target"
-            aria-label={`Edit ${transaction.category} transaction of ${formatCurrency(
-              transaction.amount,
-              currency.symbol
-            )}`}
+            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-2 focus-visible:ring-primary touch-target flex items-center justify-center"
+            aria-label={`Edit ${transaction.category} transaction of ${ariaAmountLabel}`}
             title="Edit Transaction"
           >
             <Edit2 className="w-4 h-4" aria-hidden="true" />
@@ -79,11 +81,8 @@ export function TransactionItem({ transaction, onEdit, onDelete }: TransactionIt
           <button
             type="button"
             onClick={() => onDelete(transaction)}
-            className="p-2 rounded-xl text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 focus-visible:ring-2 focus-visible:ring-rose-500 touch-target"
-            aria-label={`Delete ${transaction.category} transaction of ${formatCurrency(
-              transaction.amount,
-              currency.symbol
-            )}`}
+            className="p-2 rounded-xl text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 focus-visible:ring-2 focus-visible:ring-rose-500 touch-target flex items-center justify-center"
+            aria-label={`Delete ${transaction.category} transaction of ${ariaAmountLabel}`}
             title="Delete Transaction"
           >
             <Trash2 className="w-4 h-4" aria-hidden="true" />

@@ -4,121 +4,149 @@ import React, { memo } from 'react';
 import Link from 'next/link';
 import { useFinance } from '@/context/FinanceContext';
 import { formatCurrency } from '@/lib/utils';
-import { Users, Coins, ArrowUpRight } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Receipt, Wallet } from 'lucide-react';
 
 export const MetricCardsRow = memo(function MetricCardsRow() {
-  const { totalExpense, totalIncome, netBalance, currency, transactions, isPrivacyMode } = useFinance();
+  const {
+    totalExpense,
+    totalIncome,
+    netBalance,
+    currency,
+    transactions,
+    budgetGoals,
+    spendingByCategory,
+    isPrivacyMode,
+  } = useFinance();
 
-  // Dynamic values with fallback to match aesthetic
-  const spentValue = totalExpense > 0 ? totalExpense : 682.5;
-  const earningsValue = totalIncome > 0 ? totalIncome : 350.4;
-  const activityValue = Math.abs(netBalance) > 0 ? Math.abs(netBalance) : 540.5;
-  const recordsCount = transactions.length > 0 ? transactions.length * 10 + 21 : 321;
-
-  const displayCurrency = (val: number, decimals = 1) => {
+  const displayCurrency = (val: number, decimals = 2) => {
     if (isPrivacyMode) return `${currency.symbol}••••••`;
-    return formatCurrency(val, currency.symbol, decimals);
+    const sign = val < 0 ? '-' : '';
+    return `${sign}${formatCurrency(Math.abs(val), currency.symbol, decimals)}`;
   };
 
+  const savingsRate =
+    totalIncome > 0
+      ? Math.max(0, Math.round(((totalIncome - totalExpense) / totalIncome) * 100))
+      : 0;
+
+  // Dynamic sparkline heights based on top 5 expense categories
+  const topCategories = spendingByCategory.slice(0, 5);
+  const maxCatAmount = topCategories[0]?.amount || 1;
+  const barHeights = [0, 1, 2, 3, 4].map((idx) => {
+    const item = topCategories[idx];
+    if (!item || totalExpense <= 0) return 20;
+    return Math.max(24, Math.round((item.amount / maxCatAmount) * 100));
+  });
+
   return (
-    <section aria-label="Key Financial Metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-      {/* 1. Spent this month Card */}
+    <section
+      aria-label="Key Financial Metrics"
+      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5"
+    >
+      {/* 1. Money Out (Expense) */}
       <Link
         href="/transactions?type=expense"
         className="p-5 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex items-center justify-between hover:border-[#315446]/40 transition-all hover:scale-[1.01] active:scale-[0.99] group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        title="Click to view and audit monthly expenses in ledger"
+        title="Click to view and audit Money Out transactions"
       >
-        <div>
-          <p className="text-xs font-medium text-muted-foreground group-hover:text-primary transition-colors">
-            Spent this month
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <ArrowDownRight className="w-3.5 h-3.5 text-expense shrink-0" aria-hidden="true" />
+            <p className="text-xs font-semibold text-muted-foreground group-hover:text-primary transition-colors">
+              Money Out
+            </p>
+          </div>
+          <p className="text-2xl font-bold tracking-tight text-foreground mt-1 tabular-nums truncate">
+            {displayCurrency(totalExpense)}
           </p>
-          <p className="text-2xl font-bold tracking-tight text-foreground mt-1">
-            {displayCurrency(spentValue, 1)}
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            {spendingByCategory.length} expense {spendingByCategory.length === 1 ? 'category' : 'categories'}
           </p>
         </div>
-        {/* Micro Vertical Bar Chart Sparkline */}
-        <div className="flex items-end gap-1 h-9 px-1" aria-hidden="true">
-          <span className="w-1.5 h-4 bg-[#7A9A8B]/40 rounded-full" />
-          <span className="w-1.5 h-6 bg-[#3D6657] rounded-full" />
-          <span className="w-1.5 h-3 bg-[#7A9A8B]/40 rounded-full" />
-          <span className="w-1.5 h-8 bg-[#3D6657] rounded-full" />
-          <span className="w-1.5 h-5 bg-[#3D6657] rounded-full" />
+
+        {/* Dynamic Micro Vertical Bar Sparkline */}
+        <div className="flex items-end gap-1 h-9 px-1 shrink-0" aria-hidden="true">
+          {barHeights.map((pct, i) => (
+            <span
+              key={i}
+              className={`w-1.5 rounded-full transition-all ${
+                totalExpense > 0
+                  ? i % 2 === 0
+                    ? 'bg-[#3D6657]'
+                    : 'bg-[#7A9A8B]/60'
+                  : 'bg-muted'
+              }`}
+              style={{ height: `${pct}%` }}
+            />
+          ))}
         </div>
       </Link>
 
-      {/* 2. New clients / Active Records Card */}
-      <Link
-        href="/transactions"
-        className="p-5 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex items-center justify-between hover:border-[#315446]/40 transition-all hover:scale-[1.01] active:scale-[0.99] group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        title="Click to view all active transaction records in ledger"
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center text-muted-foreground shrink-0 group-hover:bg-[#315446]/10 group-hover:text-[#315446] transition-colors">
-            <Users className="w-4 h-4" aria-hidden="true" />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-muted-foreground group-hover:text-primary transition-colors">
-              New clients
-            </p>
-            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">
-              {recordsCount}
-            </p>
-          </div>
-        </div>
-        {/* Smooth Micro Line Sparkline */}
-        <svg width="54" height="28" viewBox="0 0 54 28" fill="none" className="text-[#3D6657]" aria-hidden="true">
-          <path
-            d="M2 24C10 24 16 12 24 14C32 16 38 4 52 4"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-        </svg>
-      </Link>
-
-      {/* 3. Earnings Card */}
+      {/* 2. Money In (Income) */}
       <Link
         href="/transactions?type=income"
         className="p-5 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex items-center justify-between hover:border-[#315446]/40 transition-all hover:scale-[1.01] active:scale-[0.99] group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        title="Click to view all earnings and income in ledger"
+        title="Click to view all Money In transactions"
       >
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-[#FAF7EE] dark:bg-[#2C2920] border border-[#E9E2C8] dark:border-[#423C2C] flex items-center justify-center text-[#997637] shrink-0 group-hover:scale-105 transition-transform">
-            <Coins className="w-4 h-4" aria-hidden="true" />
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-full bg-income-surface text-income flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <ArrowUpRight className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
           </div>
-          <div>
-            <p className="text-xs font-medium text-muted-foreground group-hover:text-primary transition-colors">
-              Earnings
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-muted-foreground group-hover:text-primary transition-colors">
+              Money In
             </p>
-            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">
-              {displayCurrency(earningsValue, 2)}
+            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5 tabular-nums truncate">
+              {displayCurrency(totalIncome)}
             </p>
           </div>
         </div>
       </Link>
 
-      {/* 4. Signature Dark Sage Activity Card */}
+      {/* 3. Signature Sage Net Balance Card */}
       <Link
         href="/transactions"
-        className="p-5 rounded-3xl bg-[#3D6657] text-white shadow-soft-card border border-[#315446] flex items-center justify-between relative overflow-hidden hover:bg-[#34594c] transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-        title="Click to review complete net activity in ledger"
+        className="p-5 rounded-3xl bg-primary text-primary-foreground shadow-soft-card border border-primary flex items-center justify-between relative overflow-hidden hover:bg-primary-hover transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        title="Click to review complete ledger and net balance"
       >
-        <div>
-          <p className="text-xs font-medium text-white/80">Activity</p>
-          <p className="text-2xl font-bold tracking-tight text-white mt-1">
-            {displayCurrency(activityValue, 2)}
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-primary-foreground/85">Net Balance</p>
+          <p className="text-2xl font-bold tracking-tight text-primary-foreground mt-1 tabular-nums truncate">
+            {displayCurrency(netBalance)}
           </p>
+          {totalIncome > 0 && (
+            <p className="text-[11px] text-primary-foreground/80 mt-0.5 tabular-nums">
+              {savingsRate}% saved this period
+            </p>
+          )}
         </div>
-        {/* Organic Flowing White Sparkline */}
-        <svg width="68" height="32" viewBox="0 0 68 32" fill="none" className="text-white shrink-0" aria-hidden="true">
-          <path
-            d="M3 20C12 20 18 6 28 8C38 10 46 26 56 12C60 6 64 8 66 10"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <div className="w-10 h-10 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+          <Wallet className="w-5 h-5 text-white" aria-hidden="true" />
+        </div>
+      </Link>
+
+      {/* 4. Total Records Card */}
+      <Link
+        href="/transactions"
+        className="p-5 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex items-center justify-between hover:border-[#315446]/40 transition-all hover:scale-[1.01] active:scale-[0.99] group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        title="Click to view all recorded transactions"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center text-muted-foreground shrink-0 group-hover:bg-[#315446]/10 group-hover:text-[#315446] dark:group-hover:text-[#9DC1B1] transition-colors">
+            <Receipt className="w-4 h-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-muted-foreground group-hover:text-primary transition-colors">
+              Total Records
+            </p>
+            <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5 tabular-nums">
+              {transactions.length}
+            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+              {budgetGoals.length} active {budgetGoals.length === 1 ? 'budget' : 'budgets'}
+            </p>
+          </div>
+        </div>
       </Link>
     </section>
   );

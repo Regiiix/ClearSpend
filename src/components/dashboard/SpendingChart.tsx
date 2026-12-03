@@ -7,14 +7,13 @@ import {
   Pie,
   Cell,
   Tooltip,
-  ResponsiveContainer,
 } from 'recharts';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
 import { formatCurrency } from '@/lib/utils';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { CATEGORIES } from '@/lib/constants';
-import { BarChart3, Table2, PieChart as PieIcon, ArrowUpRight, Layers } from 'lucide-react';
+import { BarChart3, Table2, PieChart as PieIcon } from 'lucide-react';
 
 export const SpendingChart = memo(function SpendingChart() {
   const router = useRouter();
@@ -41,15 +40,16 @@ export const SpendingChart = memo(function SpendingChart() {
 
   const hasData = spendingByCategory.length > 0 && totalExpense > 0;
 
+  const maskOrFormat = (val: number, decimals = 2) =>
+    isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(val, currency.symbol, decimals);
+
   // Screen reader trend summary
   const topCategory = spendingByCategory[0];
   const screenReaderSummary = hasData
-    ? `Spending breakdown summary: Total expenses are ${formatCurrency(
-        totalExpense,
-        currency.symbol
-      )}. Highest spending is in ${topCategory.name} at ${formatCurrency(
-        topCategory.amount,
-        currency.symbol
+    ? `Spending breakdown summary: Total expenses are ${maskOrFormat(
+        totalExpense
+      )}. Highest spending is in ${topCategory.name} at ${maskOrFormat(
+        topCategory.amount
       )} (${topCategory.percentage}% of total expenses).`
     : 'No expenses recorded for this period.';
 
@@ -64,7 +64,7 @@ export const SpendingChart = memo(function SpendingChart() {
         >
           <div className="flex items-center gap-2 mb-1.5">
             <span
-              className="w-3 h-3 rounded-full shrink-0 shadow-xs"
+              className="w-3 h-3 rounded-full shrink-0 shadow-sm"
               style={{ backgroundColor: data.color }}
               aria-hidden="true"
             />
@@ -72,11 +72,15 @@ export const SpendingChart = memo(function SpendingChart() {
           </div>
           <p className="text-muted-foreground flex items-center justify-between gap-4">
             <span>Total Spent:</span>
-            <span className="font-bold text-foreground text-sm">{formatCurrency(data.amount, currency.symbol)}</span>
+            <span className="font-bold text-foreground text-sm tabular-nums">
+              {maskOrFormat(data.amount)}
+            </span>
           </p>
           <p className="text-muted-foreground flex items-center justify-between gap-4 mt-0.5">
             <span>Share of Total:</span>
-            <span className="font-bold text-emerald-700 dark:text-emerald-400">{data.percentage}%</span>
+            <span className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+              {data.percentage}%
+            </span>
           </p>
           <p className="text-[10px] text-muted-foreground/80 mt-1 pt-1 border-t border-border/50">
             {data.count} transaction{data.count > 1 ? 's' : ''} recorded
@@ -100,12 +104,12 @@ export const SpendingChart = memo(function SpendingChart() {
               Spending by Category
             </h2>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E8F5EC] text-[#247040] dark:bg-[#1C3325] dark:text-[#7DE0A2]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#247040] dark:bg-[#7DE0A2]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#247040] dark:bg-[#7DE0A2]" aria-hidden="true" />
               <span>Money Out</span>
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Visual distribution of your monthly expenses across all tracked categories
+            Visual distribution of your expenses across all tracked categories
           </p>
         </div>
 
@@ -120,7 +124,7 @@ export const SpendingChart = memo(function SpendingChart() {
               type="button"
               onClick={() => setViewMode('chart')}
               aria-pressed={viewMode === 'chart'}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer touch-target ${
                 viewMode === 'chart'
                   ? 'bg-[#1B2321] text-white shadow-md dark:bg-[#315446]'
                   : 'text-muted-foreground hover:text-foreground'
@@ -133,7 +137,7 @@ export const SpendingChart = memo(function SpendingChart() {
               type="button"
               onClick={() => setViewMode('table')}
               aria-pressed={viewMode === 'table'}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer touch-target ${
                 viewMode === 'table'
                   ? 'bg-[#1B2321] text-white shadow-md dark:bg-[#315446]'
                   : 'text-muted-foreground hover:text-foreground'
@@ -165,7 +169,7 @@ export const SpendingChart = memo(function SpendingChart() {
       ) : viewMode === 'chart' ? (
         /* Visual Recharts Donut + Side Breakdown */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-          {/* Left Column: Donut Chart with Center Callout Metric (5 cols) */}
+          {/* Left Column: Donut Chart with Center Callout Metric */}
           <div className="lg:col-span-5 flex flex-col items-center justify-center relative min-h-[280px]">
             <div className="w-[280px] h-[280px] relative flex items-center justify-center">
               {isMounted ? (
@@ -203,7 +207,6 @@ export const SpendingChart = memo(function SpendingChart() {
                   <Tooltip content={<CustomTooltip />} />
                 </PieChart>
               ) : (
-                /* Instant CSS placeholder avoiding layout shift */
                 <div className="w-52 h-52 rounded-full border-12 border-[#3D6657]/30 border-t-[#3D6657] animate-spin" />
               )}
 
@@ -212,38 +215,31 @@ export const SpendingChart = memo(function SpendingChart() {
                 <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                   Total Spent
                 </span>
-                <span className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight mt-0.5">
-                  {isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(totalExpense, currency.symbol, 0)}
+                <span className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight mt-0.5 tabular-nums">
+                  {maskOrFormat(totalExpense, 0)}
                 </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-950/90 px-2.5 py-0.5 rounded-full mt-1.5 shadow-xs">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-950/90 px-2.5 py-0.5 rounded-full mt-1.5 shadow-sm tabular-nums">
                   {spendingByCategory.length} Categories
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Sleek Progress Cards for Each Category (7 cols) */}
+          {/* Right Column: Semantic Button Cards for Each Category */}
           <div className="lg:col-span-7 flex flex-col gap-2.5 w-full">
             {spendingByCategory.map((item, idx) => {
               const catDef = CATEGORIES.find((c) => c.name.toLowerCase() === item.name.toLowerCase());
               const isHovered = activeCategoryIndex === idx;
 
               return (
-                <div
+                <button
                   key={item.name}
-                  role="button"
-                  tabIndex={0}
+                  type="button"
                   onClick={() => handleCategoryClick(item.name)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      handleCategoryClick(item.name);
-                    }
-                  }}
                   onMouseEnter={() => setActiveCategoryIndex(idx)}
                   onMouseLeave={() => setActiveCategoryIndex(null)}
                   title={`Click to view all ${item.name} transactions in ledger`}
-                  className={`p-3 rounded-2xl border transition-all duration-150 cursor-pointer ${
+                  className={`w-full text-left p-3 rounded-2xl border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                     isHovered
                       ? 'bg-secondary border-[#315446]/40 dark:border-[#7A9A8B]/40 shadow-sm scale-[1.01]'
                       : 'bg-secondary/40 hover:bg-secondary/70 border-border/40'
@@ -252,7 +248,7 @@ export const SpendingChart = memo(function SpendingChart() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-xs"
+                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-sm"
                         style={{ backgroundColor: `${item.color}25` }}
                       >
                         <CategoryIcon
@@ -273,11 +269,11 @@ export const SpendingChart = memo(function SpendingChart() {
 
                     <div className="text-right shrink-0">
                       <div className="flex items-center justify-end gap-2">
-                        <span className="text-xs font-extrabold text-foreground">
-                          {isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(item.amount, currency.symbol)}
+                        <span className="text-xs font-extrabold text-foreground tabular-nums">
+                          {maskOrFormat(item.amount)}
                         </span>
                         <span
-                          className="text-[10px] font-bold px-2 py-0.5 rounded-lg text-white shrink-0 shadow-xs"
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-lg text-white shrink-0 shadow-sm tabular-nums"
                           style={{ backgroundColor: item.color }}
                         >
                           {item.percentage}%
@@ -286,17 +282,17 @@ export const SpendingChart = memo(function SpendingChart() {
                     </div>
                   </div>
 
-                  {/* Horizontal Progress Bar matching Dashboard style */}
+                  {/* Horizontal Progress Bar */}
                   <div className="w-full h-1.5 bg-background/80 dark:bg-card rounded-full overflow-hidden mt-2.5">
                     <div
                       className="h-full rounded-full transition-all duration-500"
                       style={{
-                        width: `${item.percentage}%`,
+                        width: `${Math.min(item.percentage, 100)}%`,
                         backgroundColor: item.color,
                       }}
                     />
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -326,7 +322,7 @@ export const SpendingChart = memo(function SpendingChart() {
                   >
                     <td className="py-3 px-4 font-semibold flex items-center gap-2.5 text-foreground">
                       <span
-                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-xs"
+                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-sm"
                         style={{ backgroundColor: `${row.color}25` }}
                       >
                         <CategoryIcon
@@ -337,15 +333,15 @@ export const SpendingChart = memo(function SpendingChart() {
                       </span>
                       <span>{row.name}</span>
                     </td>
-                    <td className="py-3 px-3 text-right text-xs text-muted-foreground font-medium">
+                    <td className="py-3 px-3 text-right text-xs text-muted-foreground font-medium tabular-nums">
                       {row.count} record{row.count > 1 ? 's' : ''}
                     </td>
-                    <td className="py-3 px-4 text-right font-bold text-foreground">
-                      {isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(row.amount, currency.symbol)}
+                    <td className="py-3 px-4 text-right font-bold text-foreground tabular-nums">
+                      {maskOrFormat(row.amount)}
                     </td>
                     <td className="py-3 px-4 text-right">
                       <span
-                        className="inline-block px-2.5 py-0.5 rounded-lg text-[11px] font-bold text-white shadow-xs"
+                        className="inline-block px-2.5 py-0.5 rounded-lg text-[11px] font-bold text-white shadow-sm tabular-nums"
                         style={{ backgroundColor: row.color }}
                       >
                         {row.percentage}%

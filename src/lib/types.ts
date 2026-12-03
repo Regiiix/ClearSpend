@@ -65,6 +65,7 @@ export interface FilterOptions {
   search: string;
   type: 'all' | 'income' | 'expense';
   category: string;
+  month?: string; // 'all' or 'YYYY-MM'
   startDate?: string;
   endDate?: string;
   sortBy: SortOrder;

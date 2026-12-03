@@ -3,8 +3,23 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
-import { CreditCard, User, X, AlertCircle, CheckCircle2, Wifi, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { WalletCard } from '@/lib/types';
+import { CreditCard, User, X, AlertCircle, CheckCircle2, Wifi, ShieldCheck, Calendar } from 'lucide-react';
 import { validateCardholderName, validateCardNumber, isOffensiveTerm } from '@/lib/validation';
+
+const PREVIEW_GRADIENTS: Record<NonNullable<WalletCard['colorScheme']>, string> = {
+  sage: 'bg-gradient-to-br from-[#264638] via-[#315446] to-[#1B2321]',
+  emerald: 'bg-gradient-to-br from-[#247040] via-[#315446] to-[#1C3129]',
+  dark: 'bg-gradient-to-br from-[#222624] via-[#1B2321] to-[#131715]',
+  amber: 'bg-gradient-to-br from-[#997637] via-[#7C5D28] to-[#4F3B19]',
+};
+
+const SCHEME_OPTIONS: { id: NonNullable<WalletCard['colorScheme']>; label: string; swatch: string }[] = [
+  { id: 'sage', label: 'Sage', swatch: 'bg-[#315446]' },
+  { id: 'emerald', label: 'Emerald', swatch: 'bg-[#247040]' },
+  { id: 'dark', label: 'Charcoal', swatch: 'bg-[#1B2321]' },
+  { id: 'amber', label: 'Amber', swatch: 'bg-[#997637]' },
+];
 
 export function AddCardModal() {
   const { isAddCardModalOpen, openAddCardModal, closeAddCardModal, addCard, userProfile } = useFinance();
@@ -13,29 +28,40 @@ export function AddCardModal() {
   const [cardName, setCardName] = useState('');
   const [cardNumber, setCardNumber] = useState('');
   const [cardType, setCardType] = useState('Master Card');
-  
-  // Validation errors
+  const [expiryDate, setExpiryDate] = useState('08/29');
+  const [colorScheme, setColorScheme] = useState<NonNullable<WalletCard['colorScheme']>>('sage');
+
   const [nameError, setNameError] = useState<string | null>(null);
   const [numberError, setNumberError] = useState<string | null>(null);
+  const [expiryError, setExpiryError] = useState<string | null>(null);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const numberInputRef = useRef<HTMLInputElement>(null);
+  const expiryInputRef = useRef<HTMLInputElement>(null);
 
-  // Pre-fill name with user profile name or reset on open
   useEffect(() => {
     if (isAddCardModalOpen) {
       setCardName(userProfile.name ? userProfile.name.toUpperCase() : 'JEFFREY MONGAYA');
       setCardNumber('');
       setCardType('Master Card');
+      setExpiryDate('08/29');
+      setColorScheme('sage');
       setNameError(null);
       setNumberError(null);
+      setExpiryError(null);
       setHasAttemptedSubmit(false);
-      setTimeout(() => numberInputRef.current?.focus(), 100);
+
+      if (dialogRef.current && !dialogRef.current.open) {
+        dialogRef.current.showModal();
+      }
+      setTimeout(() => numberInputRef.current?.focus(), 50);
+    } else if (dialogRef.current?.open) {
+      dialogRef.current.close();
     }
   }, [isAddCardModalOpen, userProfile.name]);
 
-  // Support hash trigger #add-card
   useEffect(() => {
     const handleHash = () => {
       if (typeof window !== 'undefined' && window.location.hash === '#add-card') {
@@ -47,26 +73,22 @@ export function AddCardModal() {
     return () => window.removeEventListener('hashchange', handleHash);
   }, [openAddCardModal]);
 
-  // Close on Escape key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isAddCardModalOpen) {
-        closeAddCardModal();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isAddCardModalOpen, closeAddCardModal]);
-
   if (!isAddCardModalOpen) return null;
 
-  // Format card number with spaces every 4 digits: "XXXX XXXX XXXX XXXX"
+  const validateExpiry = (val: string): boolean => {
+    if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(val.trim())) {
+      setExpiryError('Enter expiry in MM/YY format (e.g. 08/29).');
+      return false;
+    }
+    setExpiryError(null);
+    return true;
+  };
+
   const handleCardNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawVal = e.target.value.replace(/\D/g, '').slice(0, 16);
     const formatted = rawVal.replace(/(\d{4})(?=\d)/g, '$1 ');
     setCardNumber(formatted);
 
-    // Auto-detect card brand based on starting digit
     if (rawVal.startsWith('4')) {
       setCardType('Visa');
     } else if (rawVal.startsWith('5')) {
@@ -80,7 +102,8 @@ export function AddCardModal() {
     }
 
     if (hasAttemptedSubmit) {
-      validateNumber(rawVal);
+      const res = validateCardNumber(rawVal);
+      setNumberError(res.isValid ? null : res.error || 'Invalid card number.');
     }
   };
 
@@ -88,28 +111,18 @@ export function AddCardModal() {
     const val = e.target.value;
     setCardName(val);
     if (hasAttemptedSubmit) {
-      validateName(val);
+      const res = validateCardholderName(val);
+      setNameError(res.isValid ? null : res.error || 'Invalid cardholder name.');
     }
   };
 
-  const validateName = (name: string): boolean => {
-    const res = validateCardholderName(name);
-    if (!res.isValid) {
-      setNameError(res.error || 'Invalid cardholder name.');
-      return false;
+  const handleExpiryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+    const formatted = digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+    setExpiryDate(formatted);
+    if (hasAttemptedSubmit) {
+      validateExpiry(formatted);
     }
-    setNameError(null);
-    return true;
-  };
-
-  const validateNumber = (num: string): boolean => {
-    const res = validateCardNumber(num);
-    if (!res.isValid) {
-      setNumberError(res.error || 'Invalid card number.');
-      return false;
-    }
-    setNumberError(null);
-    return true;
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -118,36 +131,47 @@ export function AddCardModal() {
 
     const nameResult = validateCardholderName(cardName);
     const numResult = validateCardNumber(cardNumber);
+    const expiryOk = validateExpiry(expiryDate);
 
-    if (!nameResult.isValid || !numResult.isValid) {
+    if (!nameResult.isValid || !numResult.isValid || !expiryOk) {
       setNameError(nameResult.error || null);
       setNumberError(numResult.error || null);
 
+      const firstTitle = !numResult.isValid
+        ? 'Invalid Card Number'
+        : !nameResult.isValid
+          ? 'Invalid Cardholder Name'
+          : 'Invalid Expiry Date';
+      const firstDesc = !numResult.isValid
+        ? numResult.error || 'Please enter a valid card number.'
+        : !nameResult.isValid
+          ? nameResult.error || 'Please enter a valid cardholder name.'
+          : 'Enter expiry in MM/YY format (e.g. 08/29).';
+
       showToast({
-        title: !numResult.isValid ? 'Invalid Card Number' : 'Invalid Cardholder Name',
-        description: !numResult.isValid
-          ? (numResult.error || 'Please enter a valid card number.')
-          : (nameResult.error || 'Please enter a valid cardholder name.'),
+        title: firstTitle,
+        description: firstDesc,
         type: 'error',
         duration: 4000,
       });
 
       if (!numResult.isValid) {
         numberInputRef.current?.focus();
-      } else {
+      } else if (!nameResult.isValid) {
         nameInputRef.current?.focus();
+      } else {
+        expiryInputRef.current?.focus();
       }
       return;
     }
 
-    // Success: Add card to context
     const cleanDigits = cardNumber.replace(/\D/g, '');
     const added = addCard({
       name: cardName.trim().toUpperCase(),
       cardNumber: cardNumber.trim(),
-      cardType: cardType,
-      expiryDate: '08/29',
-      colorScheme: 'sage',
+      cardType,
+      expiryDate: expiryDate.trim(),
+      colorScheme,
     });
 
     if (added !== false) {
@@ -162,28 +186,29 @@ export function AddCardModal() {
     closeAddCardModal();
   };
 
-  // Live preview formatting
-  const displayCardNumber = cardNumber.padEnd(19, '•');
   const isOffensive = isOffensiveTerm(cardName);
   const displayHolderName = isOffensive
     ? 'INVALID NAME'
     : cardName.trim()
-    ? cardName.toUpperCase()
-    : 'CARDHOLDER NAME';
+      ? cardName.toUpperCase()
+      : 'CARDHOLDER NAME';
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="add-card-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) closeAddCardModal();
+    <dialog
+      ref={dialogRef}
+      onCancel={(e) => {
+        e.preventDefault();
+        closeAddCardModal();
       }}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) closeAddCardModal();
+      }}
+      aria-labelledby="add-card-modal-title"
+      className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-md p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
-      <div className="relative w-full max-w-md bg-card rounded-3xl border border-black/10 dark:border-white/10 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+      <div className="relative w-full bg-card text-card-foreground rounded-t-3xl sm:rounded-3xl border border-black/10 dark:border-white/10 shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 pb-4 border-b border-border/50">
+        <div className="flex items-center justify-between p-5 sm:p-6 pb-4 border-b border-border/50">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#315446]/10 text-[#315446] dark:text-[#7A9A8B] flex items-center justify-center">
               <CreditCard className="w-5 h-5" aria-hidden="true" />
@@ -201,155 +226,218 @@ export function AddCardModal() {
           <button
             type="button"
             onClick={closeAddCardModal}
-            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer touch-target flex items-center justify-center"
             aria-label="Close dialog"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Live Interactive Card Preview */}
-        <div className="px-6 pt-5 pb-2">
-          <div className="w-full h-44 rounded-2xl bg-linear-to-br from-[#264638] via-[#315446] to-[#1B2321] text-white p-5 shadow-xl relative overflow-hidden select-none border border-white/15">
-            {/* Background Decorative Rings */}
-            <div className="absolute -right-8 -bottom-8 w-40 h-40 rounded-full bg-white/5 pointer-events-none" />
-            <div className="absolute right-12 -top-12 w-32 h-32 rounded-full bg-emerald-400/10 pointer-events-none" />
+        <div className="overflow-y-auto">
+          {/* Live Interactive Card Preview */}
+          <div className="px-6 pt-5 pb-2">
+            <div
+              className={`w-full h-44 rounded-2xl ${PREVIEW_GRADIENTS[colorScheme]} text-white p-5 shadow-xl relative overflow-hidden select-none border border-white/15`}
+            >
+              <div className="absolute -right-8 -bottom-8 w-40 h-40 rounded-full bg-white/5 pointer-events-none" />
+              <div className="absolute right-12 -top-12 w-32 h-32 rounded-full bg-emerald-400/10 pointer-events-none" />
 
-            <div className="flex justify-between items-center text-xs text-white/80">
-              <span className="font-bold tracking-wide text-xs">{cardType}</span>
-              <div className="flex items-center gap-2">
-                <Wifi className="w-4 h-4 text-white/70 rotate-90" aria-hidden="true" />
-                <div className="flex -space-x-1">
-                  <span className="w-3.5 h-3.5 rounded-full bg-amber-400 opacity-90 inline-block" />
-                  <span className="w-3.5 h-3.5 rounded-full bg-rose-500 opacity-90 inline-block" />
+              <div className="flex justify-between items-center text-xs text-white/80">
+                <span className="font-bold tracking-wide text-xs">{cardType}</span>
+                <div className="flex items-center gap-2">
+                  <Wifi className="w-4 h-4 text-white/70 rotate-90" aria-hidden="true" />
+                  <div className="flex -space-x-1" aria-hidden="true">
+                    <span className="w-3.5 h-3.5 rounded-full bg-amber-400 opacity-90 inline-block" />
+                    <span className="w-3.5 h-3.5 rounded-full bg-rose-500 opacity-90 inline-block" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Gold EMV Chip */}
+              <div className="w-9 h-7 rounded-md bg-gradient-to-tr from-amber-400 to-yellow-200 border border-amber-600/40 shadow-sm mt-3 flex items-center justify-center">
+                <div className="w-6 h-4 border border-amber-700/30 rounded-sm" />
+              </div>
+
+              {/* Card Number */}
+              <p className="font-mono text-base font-bold tracking-widest text-white/95 mt-3 drop-shadow-sm">
+                {cardNumber || '•••• •••• •••• ••••'}
+              </p>
+
+              {/* Cardholder & Expiry */}
+              <div className="flex justify-between items-end mt-2 text-[10px] text-white/80">
+                <div className="truncate max-w-[200px]">
+                  <span className="text-[8px] uppercase tracking-wider text-white/50 block">Cardholder</span>
+                  <span className="font-bold uppercase tracking-wider text-white truncate block">
+                    {displayHolderName}
+                  </span>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="text-[8px] uppercase tracking-wider text-white/50 block">Expires</span>
+                  <span className="font-mono font-bold text-white">{expiryDate || '08/29'}</span>
                 </div>
               </div>
             </div>
-
-            {/* Gold EMV Chip */}
-            <div className="w-9 h-7 rounded-md bg-linear-to-tr from-amber-400 to-yellow-200 border border-amber-600/40 shadow-xs mt-3 flex items-center justify-center">
-              <div className="w-6 h-4 border border-amber-700/30 rounded-xs" />
-            </div>
-
-            {/* Card Number */}
-            <p className="font-mono text-base font-bold tracking-widest text-white/95 mt-3 drop-shadow-xs">
-              {cardNumber || '•••• •••• •••• ••••'}
-            </p>
-
-            {/* Cardholder & Expiry */}
-            <div className="flex justify-between items-end mt-2 text-[10px] text-white/80">
-              <div className="truncate max-w-[200px]">
-                <span className="text-[8px] uppercase tracking-wider text-white/50 block">Cardholder</span>
-                <span className="font-bold uppercase tracking-wider text-white truncate block">
-                  {displayHolderName}
-                </span>
-              </div>
-              <div className="text-right shrink-0">
-                <span className="text-[8px] uppercase tracking-wider text-white/50 block">Expires</span>
-                <span className="font-mono font-bold text-white">08/29</span>
-              </div>
-            </div>
           </div>
+
+          {/* Input Form */}
+          <form onSubmit={handleSubmit} className="p-6 pt-3 space-y-4" noValidate>
+            {/* Card Number Input */}
+            <div>
+              <label htmlFor="card-number-input" className="block text-xs font-bold text-foreground mb-1.5">
+                Card Number <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-muted-foreground">
+                  <CreditCard className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <input
+                  id="card-number-input"
+                  ref={numberInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="cc-number"
+                  value={cardNumber}
+                  onChange={handleCardNumberChange}
+                  placeholder="1234 5678 9012 3456"
+                  maxLength={19}
+                  className={`w-full pl-10 pr-4 py-2.5 rounded-2xl bg-secondary/50 border text-foreground placeholder:text-muted-foreground text-sm font-mono tracking-wider focus:outline-none transition-colors touch-target ${
+                    numberError
+                      ? 'border-rose-500 ring-2 ring-rose-500/20'
+                      : 'border-border/70 focus:border-[#315446] focus:ring-2 focus:ring-[#315446]/20'
+                  }`}
+                  aria-invalid={!!numberError}
+                  aria-describedby={numberError ? 'card-number-error' : undefined}
+                />
+              </div>
+              {numberError && (
+                <p id="card-number-error" role="alert" className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-600 font-semibold animate-in fade-in">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{numberError}</span>
+                </p>
+              )}
+            </div>
+
+            {/* Cardholder Name & Expiry Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label htmlFor="card-name-input" className="block text-xs font-bold text-foreground mb-1.5">
+                  Cardholder Name <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-muted-foreground">
+                    <User className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <input
+                    id="card-name-input"
+                    ref={nameInputRef}
+                    type="text"
+                    autoComplete="cc-name"
+                    value={cardName}
+                    onChange={handleNameChange}
+                    placeholder="e.g. Jeffrey Mongaya"
+                    maxLength={30}
+                    className={`w-full pl-10 pr-4 py-2.5 rounded-2xl bg-secondary/50 border text-foreground placeholder:text-muted-foreground text-sm font-medium focus:outline-none transition-colors uppercase touch-target ${
+                      nameError
+                        ? 'border-rose-500 ring-2 ring-rose-500/20'
+                        : 'border-border/70 focus:border-[#315446] focus:ring-2 focus:ring-[#315446]/20'
+                    }`}
+                    aria-invalid={!!nameError}
+                    aria-describedby={nameError ? 'card-name-error' : undefined}
+                  />
+                </div>
+                {nameError && (
+                  <p id="card-name-error" role="alert" className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-600 font-semibold animate-in fade-in">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{nameError}</span>
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="card-expiry-input" className="block text-xs font-bold text-foreground mb-1.5">
+                  Expiry (MM/YY)
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-muted-foreground">
+                    <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                  </div>
+                  <input
+                    id="card-expiry-input"
+                    ref={expiryInputRef}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="cc-exp"
+                    value={expiryDate}
+                    onChange={handleExpiryChange}
+                    placeholder="08/29"
+                    maxLength={5}
+                    className={`w-full pl-9 pr-3 py-2.5 rounded-2xl bg-secondary/50 border text-foreground placeholder:text-muted-foreground text-sm font-mono focus:outline-none transition-colors touch-target ${
+                      expiryError
+                        ? 'border-rose-500 ring-2 ring-rose-500/20'
+                        : 'border-border/70 focus:border-[#315446] focus:ring-2 focus:ring-[#315446]/20'
+                    }`}
+                    aria-invalid={!!expiryError}
+                    aria-describedby={expiryError ? 'card-expiry-error' : undefined}
+                  />
+                </div>
+                {expiryError && (
+                  <p id="card-expiry-error" role="alert" className="mt-1.5 text-xs text-rose-600 font-semibold">
+                    {expiryError}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Card Theme Swatches */}
+            <div>
+              <span className="block text-xs font-bold text-foreground mb-1.5">Card Theme</span>
+              <div role="radiogroup" aria-label="Card color theme" className="grid grid-cols-4 gap-2">
+                {SCHEME_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={colorScheme === opt.id}
+                    onClick={() => setColorScheme(opt.id)}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-[11px] font-semibold transition-all touch-target ${
+                      colorScheme === opt.id
+                        ? 'border-primary bg-primary/10 text-foreground shadow-sm'
+                        : 'border-border bg-card text-muted-foreground hover:bg-secondary'
+                    }`}
+                  >
+                    <span className={`w-3 h-3 rounded-full ${opt.swatch}`} aria-hidden="true" />
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Security Note */}
+            <div className="flex items-center gap-2 p-2.5 rounded-xl bg-secondary/40 text-muted-foreground text-[11px]">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <span>Stored locally in your browser on this device. Never shared online.</span>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-border/50">
+              <button
+                type="button"
+                onClick={closeAddCardModal}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer touch-target"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-md transition-all active:scale-95 cursor-pointer focus-visible:ring-2 focus-visible:ring-primary flex items-center gap-1.5 touch-target"
+              >
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                <span>Save Card to Wallet</span>
+              </button>
+            </div>
+          </form>
         </div>
-
-        {/* Input Form */}
-        <form onSubmit={handleSubmit} className="p-6 pt-3 space-y-4" noValidate>
-          {/* Card Number Input */}
-          <div>
-            <label htmlFor="card-number-input" className="block text-xs font-bold text-foreground mb-1.5">
-              Card Number <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-muted-foreground">
-                <CreditCard className="w-4 h-4" aria-hidden="true" />
-              </div>
-              <input
-                id="card-number-input"
-                ref={numberInputRef}
-                type="text"
-                inputMode="numeric"
-                autoComplete="cc-number"
-                value={cardNumber}
-                onChange={handleCardNumberChange}
-                placeholder="1234 5678 9012 3456"
-                maxLength={19}
-                className={`w-full pl-10 pr-4 py-2.5 rounded-2xl bg-secondary/50 border text-foreground placeholder:text-muted-foreground text-sm font-mono tracking-wider focus:outline-none transition-colors ${
-                  numberError
-                    ? 'border-rose-500 ring-2 ring-rose-500/20'
-                    : 'border-border/70 focus:border-[#315446] focus:ring-2 focus:ring-[#315446]/20'
-                }`}
-                aria-invalid={!!numberError}
-                aria-describedby={numberError ? 'card-number-error' : undefined}
-              />
-            </div>
-            {numberError && (
-              <p id="card-number-error" className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-600 font-semibold animate-in fade-in">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{numberError}</span>
-              </p>
-            )}
-          </div>
-
-          {/* Cardholder Name Input */}
-          <div>
-            <label htmlFor="card-name-input" className="block text-xs font-bold text-foreground mb-1.5">
-              Cardholder Name <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-muted-foreground">
-                <User className="w-4 h-4" aria-hidden="true" />
-              </div>
-              <input
-                id="card-name-input"
-                ref={nameInputRef}
-                type="text"
-                autoComplete="cc-name"
-                value={cardName}
-                onChange={handleNameChange}
-                placeholder="e.g. Jeffrey Mongaya"
-                maxLength={30}
-                className={`w-full pl-10 pr-4 py-2.5 rounded-2xl bg-secondary/50 border text-foreground placeholder:text-muted-foreground text-sm font-medium focus:outline-none transition-colors uppercase ${
-                  nameError
-                    ? 'border-rose-500 ring-2 ring-rose-500/20'
-                    : 'border-border/70 focus:border-[#315446] focus:ring-2 focus:ring-[#315446]/20'
-                }`}
-                aria-invalid={!!nameError}
-                aria-describedby={nameError ? 'card-name-error' : undefined}
-              />
-            </div>
-            {nameError && (
-              <p id="card-name-error" className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-600 font-semibold animate-in fade-in">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{nameError}</span>
-              </p>
-            )}
-          </div>
-
-          {/* Security Note */}
-          <div className="flex items-center gap-2 p-2.5 rounded-xl bg-secondary/40 text-muted-foreground text-[11px]">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-            <span>Cards are stored locally and encrypted on your device. Never shared online.</span>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-border/50">
-            <button
-              type="button"
-              onClick={closeAddCardModal}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-md transition-all active:scale-95 cursor-pointer focus-visible:ring-2 focus-visible:ring-primary flex items-center gap-1.5"
-            >
-              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-              <span>Save Card to Wallet</span>
-            </button>
-          </div>
-        </form>
       </div>
-    </div>
+    </dialog>
   );
 }

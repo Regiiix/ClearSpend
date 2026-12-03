@@ -199,28 +199,45 @@ describe('System-wide Confirmations and Notifications Integration Tests', () => 
     });
   });
 
-  it('verifies settings currency change confirmation', async () => {
+  it('verifies settings instant currency switch with undo toast and privacy shield across pages', async () => {
+    function SettingsAndBudgetHelper() {
+      const { togglePrivacyMode } = useFinance();
+      return (
+        <div>
+          <button type="button" onClick={togglePrivacyMode}>
+            Toggle Privacy
+          </button>
+          <SettingsPage />
+          <BudgetPage />
+        </div>
+      );
+    }
+
     render(
       <TestWrapper>
-        <SettingsPage />
+        <SettingsAndBudgetHelper />
       </TestWrapper>
     );
 
-    // Click a different currency, e.g., US Dollar (USD)
+    // Click a different currency, e.g., US Dollar (USD) -> switches immediately with Undo toast
     const usdBtn = screen.getByRole('button', { name: /switch to us dollar \(usd\)/i });
     fireEvent.click(usdBtn);
 
-    // Verify confirmation dialog
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/switch currency to us dollar \(usd\)\?/i)).toBeInTheDocument();
-
-    // Confirm
-    const switchBtn = within(dialog).getByRole('button', { name: /switch currency/i });
-    fireEvent.click(switchBtn);
-
-    // Verify toast notification
     await waitFor(() => {
       expect(screen.getByText(/currency updated/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /undo/i })).toBeInTheDocument();
+    });
+
+    // Undo reverts back to PHP
+    fireEvent.click(screen.getByRole('button', { name: /undo/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/currency restored/i)).toBeInTheDocument();
+    });
+
+    // Toggle Privacy Shield -> masks budget totals on BudgetPage
+    fireEvent.click(screen.getByRole('button', { name: /toggle privacy/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/₱••••••/).length).toBeGreaterThanOrEqual(2);
     });
   });
 });

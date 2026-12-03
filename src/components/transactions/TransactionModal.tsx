@@ -209,9 +209,9 @@ export function TransactionModal() {
       }}
       onClick={handleBackdropClick}
       aria-labelledby="transaction-modal-title"
-      className="fixed inset-0 m-auto z-50 w-[calc(100%-1.5rem)] sm:w-full sm:max-w-lg p-0 bg-transparent rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
+      className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-lg p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
-      <div className="w-full bg-card text-card-foreground border border-border rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+      <div className="w-full bg-card text-card-foreground border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border bg-secondary/30">
           <div>
@@ -313,7 +313,7 @@ export function TransactionModal() {
                       const val = e.target.value;
                       field.onChange(val === '' ? undefined : parseFloat(val));
                     }}
-                    className="w-full py-2.5 text-3xl sm:text-4xl font-black bg-transparent text-foreground placeholder:text-muted-foreground/30 focus:outline-none"
+                    className="w-full py-2.5 text-3xl sm:text-4xl font-black bg-transparent text-foreground placeholder:text-muted-foreground/30 focus:outline-none tabular-nums"
                     aria-describedby={errors.amount ? 'tx-amount-error' : undefined}
                     aria-invalid={!!errors.amount}
                   />

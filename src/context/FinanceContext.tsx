@@ -1,20 +1,88 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import * as z from 'zod';
 import { Transaction, BudgetGoal, Currency, UserProfile, WalletCard } from '@/lib/types';
 import { INITIAL_TRANSACTIONS, INITIAL_BUDGET_GOALS, INITIAL_CARDS, CURRENCIES, CATEGORIES } from '@/lib/constants';
 import { isOffensiveTerm, validateCardholderName, validateCardNumber } from '@/lib/validation';
 import { useToast } from './ToastContext';
 
+const LEGACY_SUBTITLE = 'Explore information and activity about your property';
+
 export const DEFAULT_USER_PROFILE: UserProfile = {
   name: 'Jeffrey Mongaya',
   email: 'jeffreymongaya2@gmail.com',
   avatarUrl: '',
-  greetingSubtitle: 'Explore information and activity about your property',
+  greetingSubtitle: 'Track your spending, budgets, and cash flow at a glance',
   projectsCount: 26,
   followersCount: 356,
   followingCount: 68,
 };
+
+const backupSchema = z.object({
+  transactions: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        type: z.enum(['income', 'expense']),
+        amount: z.number().positive(),
+        category: z.string().min(1),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        note: z.string().optional(),
+      })
+    )
+    .optional(),
+  budgetGoals: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        category: z.string().min(1),
+        limitAmount: z.number().positive(),
+        currentSpent: z.number().nonnegative().optional(),
+      })
+    )
+    .optional(),
+  currency: z
+    .object({
+      code: z.string().min(1),
+      symbol: z.string().min(1),
+      name: z.string().min(1),
+    })
+    .optional(),
+  userProfile: z
+    .object({
+      name: z.string().min(1),
+      email: z.string().min(1),
+      avatarUrl: z.string().optional(),
+      greetingSubtitle: z.string().optional(),
+    })
+    .optional(),
+  cards: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        cardNumber: z.string().min(1),
+        cardType: z.string().optional(),
+        expiryDate: z.string().optional(),
+        colorScheme: z.enum(['sage', 'dark', 'emerald', 'amber']).optional(),
+      })
+    )
+    .optional(),
+});
+
+function getCurrentMonthISO(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function escapeCsvCell(value: string | number): string {
+  const str = String(value ?? '');
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
 
 interface FinanceContextType {
   transactions: Transaction[];
@@ -23,6 +91,9 @@ interface FinanceContextType {
   userProfile: UserProfile;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
+  selectedMonth: string;
+  setSelectedMonth: (month: string) => void;
+  availableMonths: string[];
   updateUserProfile: (profile: Partial<UserProfile>) => void;
   isAddModalOpen: boolean;
   editingTransaction: Transaction | null;
@@ -37,9 +108,11 @@ interface FinanceContextType {
   addBudgetGoal: (goal: Omit<BudgetGoal, 'id' | 'currentSpent'>) => void;
   updateBudgetGoal: (id: string, goal: Partial<BudgetGoal>) => void;
   deleteBudgetGoal: (id: string) => void;
-  setCurrency: (currency: Currency) => void;
+  setCurrency: (currency: Currency, options?: { showUndo?: boolean }) => void;
   resetToSampleData: () => void;
+  clearAllData: () => void;
   exportDataJSON: () => string;
+  exportTransactionsCSV: () => string;
   importDataJSON: (jsonString: string) => boolean;
   lastAddedTx: Transaction | null;
   clearLastAddedTx: () => void;
@@ -61,6 +134,10 @@ interface FinanceContextType {
   togglePrivacyMode: () => void;
   securityPin: string | null;
   updateSecurityPin: (pin: string | null) => void;
+  isAppLocked: boolean;
+  lockApp: () => void;
+  unlockApp: (pin: string) => boolean;
+  resetSessionState: () => void;
   // Computed values
   totalIncome: number;
   totalExpense: number;
@@ -95,6 +172,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [currency, setCurrencyState] = useState<Currency>(CURRENCIES[0]); // Defaults to PHP ₱
   const [userProfile, setUserProfileState] = useState<UserProfile>(DEFAULT_USER_PROFILE);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthISO);
   const [isInitialized, setIsInitialized] = useState(false);
 
   // Cards state
@@ -110,6 +188,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   const [isPrivacyMode, setIsPrivacyMode] = useState(false);
   const [securityPin, setSecurityPinState] = useState<string | null>(null);
+  const [isAppLocked, setIsAppLocked] = useState(false);
 
   // Modal UI state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -158,7 +237,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             setUserProfileState(DEFAULT_USER_PROFILE);
             localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(DEFAULT_USER_PROFILE));
           } else {
-            setUserProfileState({ ...DEFAULT_USER_PROFILE, ...parsed });
+            const sanitizedSubtitle =
+              !parsed.greetingSubtitle || parsed.greetingSubtitle === LEGACY_SUBTITLE
+                ? DEFAULT_USER_PROFILE.greetingSubtitle
+                : parsed.greetingSubtitle;
+            setUserProfileState({
+              ...DEFAULT_USER_PROFILE,
+              ...parsed,
+              greetingSubtitle: sanitizedSubtitle,
+            });
           }
         } catch {
           setUserProfileState(DEFAULT_USER_PROFILE);
@@ -173,7 +260,6 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         try {
           const parsed = JSON.parse(storedCards);
           if (Array.isArray(parsed)) {
-            // Filter out any card with offensive terms or invalid patterns
             const sanitized = parsed.filter(
               (c: any) =>
                 c &&
@@ -260,16 +346,33 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
-  // Computed live category spent map from all expense transactions
+  // Available months sorted newest-first, always including current month
+  const availableMonths = useMemo(() => {
+    const months = new Set<string>([getCurrentMonthISO()]);
+    for (const tx of transactions) {
+      if (tx.date && tx.date.length >= 7) {
+        months.add(tx.date.slice(0, 7));
+      }
+    }
+    return Array.from(months).sort((a, b) => b.localeCompare(a));
+  }, [transactions]);
+
+  // Month-scoped transactions for budget tracking
+  const monthTransactions = useMemo(() => {
+    if (selectedMonth === 'all') return transactions;
+    return transactions.filter((tx) => tx.date?.startsWith(selectedMonth));
+  }, [transactions, selectedMonth]);
+
+  // Computed live category spent map for the selected period
   const categorySpentMap = useMemo(() => {
     const map: Record<string, number> = {};
-    for (const tx of transactions) {
+    for (const tx of monthTransactions) {
       if (tx.type === 'expense') {
         map[tx.category] = (map[tx.category] || 0) + tx.amount;
       }
     }
     return map;
-  }, [transactions]);
+  }, [monthTransactions]);
 
   // Synchronize currentSpent in budgetGoals dynamically
   const liveBudgetGoals = useMemo(() => {
@@ -279,7 +382,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [budgetGoals, categorySpentMap]);
 
-  // Financial totals
+  // Financial totals (overall)
   const { totalIncome, totalExpense, netBalance } = useMemo(() => {
     let income = 0;
     let expense = 0;
@@ -435,6 +538,19 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Budget Goals CRUD
+  const updateBudgetGoal = useCallback(
+    (id: string, goalData: Partial<BudgetGoal>) => {
+      setBudgetGoals((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, ...goalData } : item))
+      );
+      showToast({
+        title: 'Budget target updated',
+        type: 'success',
+      });
+    },
+    [showToast]
+  );
+
   const addBudgetGoal = useCallback(
     (goalData: Omit<BudgetGoal, 'id' | 'currentSpent'>) => {
       const existing = budgetGoals.find((b) => b.category.toLowerCase() === goalData.category.toLowerCase());
@@ -456,20 +572,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         type: 'success',
       });
     },
-    [budgetGoals, categorySpentMap, currency.symbol, showToast]
-  );
-
-  const updateBudgetGoal = useCallback(
-    (id: string, goalData: Partial<BudgetGoal>) => {
-      setBudgetGoals((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, ...goalData } : item))
-      );
-      showToast({
-        title: 'Budget target updated',
-        type: 'success',
-      });
-    },
-    [showToast]
+    [budgetGoals, categorySpentMap, currency.symbol, showToast, updateBudgetGoal]
   );
 
   const deleteBudgetGoal = useCallback(
@@ -484,15 +587,29 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setCurrency = useCallback(
-    (newCurrency: Currency) => {
+    (newCurrency: Currency, options?: { showUndo?: boolean }) => {
+      const prevCurrency = currency;
       setCurrencyState(newCurrency);
       showToast({
         title: 'Currency updated',
         description: `Set to ${newCurrency.name}`,
         type: 'info',
+        duration: 5000,
+        undoLabel: 'Undo',
+        undoAction:
+          options?.showUndo && prevCurrency.code !== newCurrency.code
+            ? () => {
+                setCurrencyState(prevCurrency);
+                showToast({
+                  title: 'Currency restored',
+                  description: `Reverted to ${prevCurrency.name}`,
+                  type: 'info',
+                });
+              }
+            : undefined,
       });
     },
-    [showToast]
+    [currency, showToast]
   );
 
   const resetToSampleData = useCallback(() => {
@@ -501,6 +618,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setCurrencyState(CURRENCIES[0]); // Philippine Peso
     setUserProfileState(DEFAULT_USER_PROFILE);
     setCards(INITIAL_CARDS);
+    setSelectedMonth(getCurrentMonthISO());
     localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(INITIAL_TRANSACTIONS));
     localStorage.setItem(STORAGE_KEYS.BUDGETS, JSON.stringify(INITIAL_BUDGET_GOALS));
     localStorage.setItem(STORAGE_KEYS.CURRENCY, JSON.stringify(CURRENCIES[0]));
@@ -513,89 +631,100 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     });
   }, [showToast]);
 
-  const addCard = useCallback(
-    (cardData: Omit<WalletCard, 'id'>) => {
-      const nameCheck = validateCardholderName(cardData.name);
-      const numCheck = validateCardNumber(cardData.cardNumber);
-      if (!nameCheck.isValid || !numCheck.isValid) {
-        return false;
-      }
-      const cleanDigits = cardData.cardNumber.replace(/\D/g, '');
-      const last4 = cleanDigits.slice(-4) || '1234';
-      const newCard: WalletCard = {
-        ...cardData,
-        id: 'card-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now(),
-      };
+  const clearAllData = useCallback(() => {
+    setTransactions([]);
+    setBudgetGoals([]);
+    setLastAddedTx(null);
+    setLastDeletedTx(null);
+    try {
+      localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify([]));
+      localStorage.setItem(STORAGE_KEYS.BUDGETS, JSON.stringify([]));
+    } catch {}
+    showToast({
+      title: 'All records cleared',
+      description: 'Started with an empty ledger and budget list.',
+      type: 'info',
+    });
+  }, [showToast]);
 
-      setCards((prev) => [newCard, ...prev]);
-      return true;
-    },
-    []
-  );
+  const addCard = useCallback((cardData: Omit<WalletCard, 'id'>) => {
+    const nameCheck = validateCardholderName(cardData.name);
+    const numCheck = validateCardNumber(cardData.cardNumber);
+    if (!nameCheck.isValid || !numCheck.isValid) {
+      return false;
+    }
+    const newCard: WalletCard = {
+      ...cardData,
+      id: 'card-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now(),
+    };
+
+    setCards((prev) => [newCard, ...prev]);
+    return true;
+  }, []);
 
   const deleteCard = useCallback(
     (id: string) => {
-      let removedCard: WalletCard | undefined;
-      setCards((prev) => {
-        removedCard = prev.find((c) => c.id === id);
-        return prev.filter((c) => c.id !== id);
-      });
+      const targetIndex = cards.findIndex((c) => c.id === id);
+      if (targetIndex === -1) return;
 
-      const last4 = removedCard?.cardNumber?.replace(/\D/g, '').slice(-4) || 'card';
+      const removedCard = cards[targetIndex];
+      setCards((prev) => prev.filter((c) => c.id !== id));
+
+      const last4 = removedCard.cardNumber.replace(/\D/g, '').slice(-4) || 'card';
       showToast({
         title: 'Card Removed',
         description: `Card ending in •••• ${last4} has been removed from your wallet.`,
         type: 'info',
         duration: 6000,
-        undoAction: removedCard
-          ? () => {
-              setCards((prev) => [removedCard!, ...prev]);
-              showToast({
-                title: 'Card Restored',
-                description: `Card ending in •••• ${last4} has been restored to your wallet.`,
-                type: 'success',
-              });
-            }
-          : undefined,
+        undoAction: () => {
+          setCards((prev) => {
+            const copy = [...prev];
+            copy.splice(Math.min(targetIndex, copy.length), 0, removedCard);
+            return copy;
+          });
+          showToast({
+            title: 'Card Restored',
+            description: `Card ending in •••• ${last4} has been restored to your wallet.`,
+            type: 'success',
+          });
+        },
         undoLabel: 'Undo',
       });
     },
-    [showToast]
+    [cards, showToast]
   );
 
-  const setActiveCard = useCallback(
-    (id: string) => {
-      setCards((prev) => {
-        const index = prev.findIndex((c) => c.id === id);
-        if (index <= 0) return prev;
-        const target = prev[index];
-        const rest = prev.filter((c) => c.id !== id);
-        return [target, ...rest];
-      });
-    },
-    []
-  );
+  const setActiveCard = useCallback((id: string) => {
+    setCards((prev) => {
+      const index = prev.findIndex((c) => c.id === id);
+      if (index <= 0) return prev;
+      const target = prev[index];
+      const rest = prev.filter((c) => c.id !== id);
+      return [target, ...rest];
+    });
+  }, []);
 
   const togglePrivacyMode = useCallback(() => {
-    setIsPrivacyMode((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(STORAGE_KEYS.PRIVACY, String(next));
-      } catch {}
-      showToast({
-        title: next ? 'Privacy Shield Activated' : 'Privacy Shield Deactivated',
-        description: next
-          ? 'Balances and card numbers are now masked.'
-          : 'Balances and card numbers are now visible.',
-        type: 'info',
-        duration: 3500,
-      });
-      return next;
+    const next = !isPrivacyMode;
+    setIsPrivacyMode(next);
+    try {
+      localStorage.setItem(STORAGE_KEYS.PRIVACY, String(next));
+    } catch {}
+    showToast({
+      title: next ? 'Privacy Shield Activated' : 'Privacy Shield Deactivated',
+      description: next
+        ? 'Balances and card numbers are now masked.'
+        : 'Balances and card numbers are now visible.',
+      type: 'info',
+      duration: 3500,
     });
-  }, [showToast]);
+  }, [isPrivacyMode, showToast]);
 
   const updateSecurityPin = useCallback((pin: string | null) => {
     setSecurityPinState(pin);
+    if (!pin) {
+      setIsAppLocked(false);
+    }
     try {
       if (pin) {
         localStorage.setItem(STORAGE_KEYS.PIN, pin);
@@ -605,6 +734,46 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
+  const lockApp = useCallback(() => {
+    if (!securityPin) return;
+    setIsAppLocked(true);
+    setIsSecurityModalOpen(false);
+    showToast({
+      title: 'App Locked',
+      description: 'Enter your 4-digit PIN to resume.',
+      type: 'info',
+      duration: 3000,
+    });
+  }, [securityPin, showToast]);
+
+  const unlockApp = useCallback(
+    (pin: string) => {
+      if (securityPin && pin === securityPin) {
+        setIsAppLocked(false);
+        showToast({
+          title: 'App Unlocked',
+          description: 'Welcome back to ClearSpend.',
+          type: 'success',
+          duration: 2500,
+        });
+        return true;
+      }
+      return false;
+    },
+    [securityPin, showToast]
+  );
+
+  const resetSessionState = useCallback(() => {
+    setSearchQuery('');
+    setLastAddedTx(null);
+    setSelectedMonth(getCurrentMonthISO());
+    showToast({
+      title: 'Session View Reset',
+      description: 'Cleared active search filters, banners, and reset period to this month.',
+      type: 'success',
+    });
+  }, [showToast]);
+
   const exportDataJSON = useCallback(() => {
     const data = {
       version: 2,
@@ -613,25 +782,70 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       userProfile,
       transactions,
       budgetGoals,
+      cards,
     };
     return JSON.stringify(data, null, 2);
-  }, [currency, userProfile, transactions, budgetGoals]);
+  }, [currency, userProfile, transactions, budgetGoals, cards]);
+
+  const exportTransactionsCSV = useCallback(() => {
+    const header = ['Date', 'Type', 'Category', `Amount (${currency.code})`, 'Note'].join(',');
+    const rows = transactions.map((tx) =>
+      [
+        escapeCsvCell(tx.date),
+        escapeCsvCell(tx.type === 'income' ? 'Money In' : 'Money Out'),
+        escapeCsvCell(tx.category),
+        escapeCsvCell(tx.amount.toFixed(2)),
+        escapeCsvCell(tx.note || ''),
+      ].join(',')
+    );
+    return [header, ...rows].join('\r\n');
+  }, [transactions, currency.code]);
 
   const importDataJSON = useCallback(
     (jsonString: string) => {
       try {
-        const parsed = JSON.parse(jsonString);
+        const raw = JSON.parse(jsonString);
+        const parsedResult = backupSchema.safeParse(raw);
+        if (!parsedResult.success) {
+          showToast({
+            title: 'Import failed',
+            description: 'The backup file failed schema validation.',
+            type: 'error',
+          });
+          return false;
+        }
+        const parsed = parsedResult.data;
+        if (!parsed.transactions && !parsed.budgetGoals && !parsed.currency && !parsed.userProfile && !parsed.cards) {
+          showToast({
+            title: 'Import failed',
+            description: 'Backup contains no recognizable ClearSpend data.',
+            type: 'error',
+          });
+          return false;
+        }
+
         if (Array.isArray(parsed.transactions)) {
           setTransactions(parsed.transactions);
         }
         if (Array.isArray(parsed.budgetGoals)) {
-          setBudgetGoals(parsed.budgetGoals);
+          setBudgetGoals(
+            parsed.budgetGoals.map((b) => ({
+              ...b,
+              currentSpent: b.currentSpent ?? 0,
+            }))
+          );
         }
         if (parsed.currency) {
           setCurrencyState(parsed.currency);
         }
         if (parsed.userProfile) {
-          setUserProfileState(parsed.userProfile);
+          setUserProfileState((prev) => ({
+            ...prev,
+            ...parsed.userProfile,
+          }));
+        }
+        if (Array.isArray(parsed.cards) && parsed.cards.length > 0) {
+          setCards(parsed.cards);
         }
         showToast({
           title: 'Data imported successfully',
@@ -658,6 +872,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       userProfile,
       searchQuery,
       setSearchQuery,
+      selectedMonth,
+      setSelectedMonth,
+      availableMonths,
       updateUserProfile,
       isAddModalOpen,
       editingTransaction,
@@ -674,7 +891,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       deleteBudgetGoal,
       setCurrency,
       resetToSampleData,
+      clearAllData,
       exportDataJSON,
+      exportTransactionsCSV,
       importDataJSON,
       lastAddedTx,
       clearLastAddedTx,
@@ -694,6 +913,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       togglePrivacyMode,
       securityPin,
       updateSecurityPin,
+      isAppLocked,
+      lockApp,
+      unlockApp,
+      resetSessionState,
       totalIncome,
       totalExpense,
       netBalance,
@@ -706,11 +929,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       currency,
       userProfile,
       searchQuery,
+      selectedMonth,
+      availableMonths,
       updateUserProfile,
       isAddModalOpen,
       editingTransaction,
-      setIsAddModalOpen,
-      setEditingTransaction,
       openAddModal,
       closeAddModal,
       addTransaction,
@@ -722,7 +945,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       deleteBudgetGoal,
       setCurrency,
       resetToSampleData,
+      clearAllData,
       exportDataJSON,
+      exportTransactionsCSV,
       importDataJSON,
       lastAddedTx,
       clearLastAddedTx,
@@ -731,17 +956,19 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       deleteCard,
       setActiveCard,
       isAddCardModalOpen,
-      setIsAddCardModalOpen,
       openAddCardModal,
       closeAddCardModal,
       isSecurityModalOpen,
-      setIsSecurityModalOpen,
       openSecurityModal,
       closeSecurityModal,
       isPrivacyMode,
       togglePrivacyMode,
       securityPin,
       updateSecurityPin,
+      isAppLocked,
+      lockApp,
+      unlockApp,
+      resetSessionState,
       totalIncome,
       totalExpense,
       netBalance,

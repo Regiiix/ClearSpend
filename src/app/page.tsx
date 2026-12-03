@@ -14,7 +14,7 @@ import { SpendingChart } from '@/components/dashboard/SpendingChart';
 import { ChevronDown, ChevronUp, PieChart as PieIcon, CheckCircle2, X } from 'lucide-react';
 
 export default function DashboardPage() {
-  const { lastAddedTx, clearLastAddedTx, currency } = useFinance();
+  const { lastAddedTx, clearLastAddedTx, currency, isPrivacyMode } = useFinance();
   const [showCategoryBreakdown, setShowCategoryBreakdown] = useState(true);
 
   return (
@@ -35,7 +35,7 @@ export default function DashboardPage() {
                 New Transaction Recorded Successfully!
               </p>
               <p className="text-xs sm:text-sm text-emerald-800 dark:text-emerald-300 mt-1">
-                Recorded <strong className="font-bold underline">{formatCurrency(lastAddedTx.amount, currency.symbol)}</strong> under {lastAddedTx.category} ({lastAddedTx.type === 'income' ? 'Money In' : 'Money Out'}{lastAddedTx.note ? ` • "${lastAddedTx.note}"` : ''}).
+                Recorded <strong className="font-bold underline tabular-nums">{isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(lastAddedTx.amount, currency.symbol)}</strong> under {lastAddedTx.category} ({lastAddedTx.type === 'income' ? 'Money In' : 'Money Out'}{lastAddedTx.note ? ` • "${lastAddedTx.note}"` : ''}).
               </p>
             </div>
           </div>

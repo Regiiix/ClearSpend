@@ -1,6 +1,6 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { SecurityCard } from '@/components/dashboard/SecurityCard';
 import { SecurityModal } from '@/components/modals/SecurityModal';
 import { WalletCardsWidget } from '@/components/dashboard/WalletCardsWidget';
@@ -53,6 +53,10 @@ function renderComponent() {
 }
 
 describe('Dashboard Interactive Features & Feedback Integration Tests', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
   it('handles SecurityModal: validation failure on mismatch/length and success on valid PIN', async () => {
     renderComponent();
 
@@ -112,8 +116,8 @@ describe('Dashboard Interactive Features & Feedback Integration Tests', () => {
       expect(screen.getByTestId('privacy-status').textContent).toBe('masked');
     });
 
-    // Balances in BalanceTrajectoryCard should show masked symbol ••••••
-    expect(screen.getByText(/₱••••••/)).toBeInTheDocument();
+    // Balances across BalanceTrajectoryCard and TransfersWidget should show masked symbol ••••••
+    expect(screen.getAllByText(/₱••••••/).length).toBeGreaterThanOrEqual(1);
   });
 
   it('handles BalanceTrajectoryCard timeframe switching with active feedback', async () => {
@@ -142,8 +146,26 @@ describe('Dashboard Interactive Features & Feedback Integration Tests', () => {
     // Should trigger toast feedback or open modal
     await waitFor(() => {
       expect(
-        screen.getByText(/pre-filled|viewing transaction/i)
+        screen.getByText(/viewing transaction/i)
       ).toBeInTheDocument();
+    });
+  });
+
+  it('restores a deleted wallet card via the Undo toast action', async () => {
+    renderComponent();
+
+    const removeBtn = screen.getByRole('button', { name: /remove card/i });
+    fireEvent.click(removeBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    const confirmRemoveBtn = within(dialog).getByRole('button', { name: /^remove card$/i });
+    fireEvent.click(confirmRemoveBtn);
+
+    const undoBtn = await screen.findByRole('button', { name: /undo/i });
+    fireEvent.click(undoBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/card restored/i)).toBeInTheDocument();
     });
   });
 });

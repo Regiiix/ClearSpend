@@ -22,6 +22,8 @@ import {
   Sparkles,
   ShieldCheck,
   Database,
+  Trash2,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 export default function SettingsPage() {
@@ -31,7 +33,9 @@ export default function SettingsPage() {
     userProfile,
     updateUserProfile,
     resetToSampleData,
+    clearAllData,
     exportDataJSON,
+    exportTransactionsCSV,
     importDataJSON,
     transactions,
     budgetGoals,
@@ -42,14 +46,12 @@ export default function SettingsPage() {
   const { confirmAction } = useConfirmation();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Local form state for user profile customization
   const [profileForm, setProfileForm] = useState({
     name: userProfile.name,
     email: userProfile.email,
     greetingSubtitle: userProfile.greetingSubtitle,
   });
 
-  // State for prominent inline success/error notification
   const [saveSuccessNotification, setSaveSuccessNotification] = useState<{
     name: string;
     email: string;
@@ -108,7 +110,7 @@ export default function SettingsPage() {
     });
   };
 
-  const handleExport = () => {
+  const handleExportJSON = () => {
     try {
       const jsonStr = exportDataJSON();
       const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -135,6 +137,33 @@ export default function SettingsPage() {
     }
   };
 
+  const handleExportCSV = () => {
+    try {
+      const csvStr = exportTransactionsCSV();
+      const blob = new Blob([csvStr], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `clearspend-transactions-${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast({
+        title: 'CSV Exported Successfully',
+        description: `Exported ${transactions.length} transactions as a spreadsheet CSV.`,
+        type: 'success',
+      });
+    } catch {
+      showToast({
+        title: 'Export Failed',
+        description: 'Could not generate CSV file. Please try again.',
+        type: 'error',
+      });
+    }
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -156,7 +185,6 @@ export default function SettingsPage() {
         const txCount = Array.isArray(parsed.transactions) ? parsed.transactions.length : 0;
         const bgCount = Array.isArray(parsed.budgetGoals) ? parsed.budgetGoals.length : 0;
 
-        // Prompt confirmation before overwriting
         confirmAction({
           title: 'Import Backup Records?',
           description: `Found ${txCount} transactions and ${bgCount} budget targets in this backup. Do you want to apply these records?`,
@@ -199,19 +227,22 @@ export default function SettingsPage() {
     });
   };
 
-  const handleCurrencyChangeWithConfirmation = (c: Currency) => {
-    if (c.code === currency.code) return;
-
+  const handleClearAllWithConfirmation = () => {
     confirmAction({
-      title: `Switch Currency to ${c.name}?`,
-      description: `All financial amounts, balances, and budget caps will now be formatted using ${c.symbol} (${c.code}).`,
-      confirmLabel: 'Switch Currency',
-      cancelLabel: 'Keep Current',
-      isDestructive: false,
+      title: 'Clear All Records & Start Empty?',
+      description: 'This will remove all transactions and budget targets so you can start with a clean slate. Export a backup first if you want to keep a copy.',
+      confirmLabel: 'Clear All Data',
+      cancelLabel: 'Keep Data',
+      isDestructive: true,
       onConfirm: () => {
-        setCurrency(c);
+        clearAllData();
       },
     });
+  };
+
+  const handleCurrencySelect = (c: Currency) => {
+    if (c.code === currency.code) return;
+    setCurrency(c, { showUndo: true });
   };
 
   const initials =
@@ -221,7 +252,7 @@ export default function SettingsPage() {
       .map((n) => n[0])
       .join('')
       .toUpperCase()
-      .slice(0, 2) || 'CB';
+      .slice(0, 2) || 'JM';
 
   return (
     <div className="space-y-6 sm:space-y-7 w-full animate-in fade-in duration-200">
@@ -237,7 +268,6 @@ export default function SettingsPage() {
 
       {/* TOP ROW: Profile Form (8 cols) + Live Identity Preview Card (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* 1. Configurable User Profile Settings */}
         <section
           id="profile"
           aria-labelledby="profile-settings-heading"
@@ -257,7 +287,6 @@ export default function SettingsPage() {
             </p>
           </div>
 
-          {/* Failed notification banner if validation error */}
           {profileError && (
             <div
               role="alert"
@@ -268,7 +297,6 @@ export default function SettingsPage() {
             </div>
           )}
 
-          {/* High-Visibility Success Notification for Profile Change */}
           {saveSuccessNotification && (
             <div
               role="status"
@@ -291,7 +319,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => setSaveSuccessNotification(null)}
-                className="p-1.5 rounded-lg text-emerald-800 hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-emerald-100 hover:bg-emerald-100 dark:hover:bg-emerald-900 transition-colors"
+                className="p-2 rounded-lg text-emerald-800 hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-emerald-100 hover:bg-emerald-100 dark:hover:bg-emerald-900 transition-colors touch-target flex items-center justify-center"
                 aria-label="Dismiss success notification"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
@@ -311,7 +339,7 @@ export default function SettingsPage() {
                     type="text"
                     value={profileForm.name}
                     onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none"
+                    className="w-full px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
                     placeholder="e.g. Jeffrey Mongaya"
                     required
                   />
@@ -326,7 +354,7 @@ export default function SettingsPage() {
                     type="email"
                     value={profileForm.email}
                     onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none"
+                    className="w-full px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
                     placeholder="e.g. jeffreymongaya2@gmail.com"
                     required
                   />
@@ -342,8 +370,8 @@ export default function SettingsPage() {
                   type="text"
                   value={profileForm.greetingSubtitle}
                   onChange={(e) => setProfileForm({ ...profileForm, greetingSubtitle: e.target.value })}
-                  className="w-full px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none"
-                  placeholder="e.g. Explore information and activity about your property"
+                  className="w-full px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
+                  placeholder="e.g. Track your spending, budgets, and cash flow at a glance"
                   required
                 />
               </div>
@@ -374,7 +402,7 @@ export default function SettingsPage() {
           </form>
         </section>
 
-        {/* Live Identity Preview Card (Matches Dashboard aesthetics & fills right column) */}
+        {/* Live Identity Preview Card */}
         <aside
           aria-label="Live Profile Card Preview"
           className="lg:col-span-4 p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex flex-col justify-between text-center"
@@ -386,12 +414,11 @@ export default function SettingsPage() {
                 Card Preview
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
                 Live Sync
               </span>
             </div>
 
-            {/* User Avatar with outer Sage ring */}
             <div className="relative mb-3 flex justify-center">
               <div className="w-20 h-20 rounded-full bg-[#E8EFEA] dark:bg-[#25332C] p-1.5 shadow-sm">
                 <div className="w-full h-full rounded-full bg-[#3D6657] text-white flex items-center justify-center text-xl font-extrabold shadow-inner overflow-hidden">
@@ -407,19 +434,17 @@ export default function SettingsPage() {
               {profileForm.email || 'jeffreymongaya2@gmail.com'}
             </p>
 
-            {/* Greeting Message Preview Box */}
             <div className="mt-4 p-3 rounded-2xl bg-secondary/50 border border-border text-left">
               <p className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wider mb-1">
                 Header Greeting Subtitle
               </p>
               <p className="text-xs font-medium text-foreground italic leading-relaxed">
-                &ldquo;{profileForm.greetingSubtitle || 'Explore information and activity about your property'}&rdquo;
+                &ldquo;{profileForm.greetingSubtitle || DEFAULT_USER_PROFILE.greetingSubtitle}&rdquo;
               </p>
             </div>
           </div>
 
-          {/* Quick Summary Counts Footer */}
-          <div className="grid grid-cols-3 gap-2 w-full pt-4 mt-4 border-t border-border">
+          <div className="grid grid-cols-3 gap-2 w-full pt-4 mt-4 border-t border-border tabular-nums">
             <div>
               <span className="text-[10px] text-muted-foreground uppercase font-medium block">Records</span>
               <span className="text-base font-bold text-foreground">{transactions.length}</span>
@@ -438,7 +463,7 @@ export default function SettingsPage() {
 
       {/* MIDDLE ROW: Currency Selector (7 cols) + Interface Theme (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* 2. Currency Selector */}
+        {/* 2. Currency Selector (Instant switch + Undo toast) */}
         <section
           aria-labelledby="currency-settings-heading"
           className="lg:col-span-7 p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex flex-col justify-between"
@@ -453,7 +478,7 @@ export default function SettingsPage() {
               </h2>
             </div>
             <p className="text-xs text-muted-foreground mb-4">
-              Choose the default currency symbol and code used across all balances, transaction ledgers, and budget targets.
+              Choose the currency symbol and code used across all balances, transaction ledgers, and budget targets.
             </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -464,10 +489,11 @@ export default function SettingsPage() {
                     key={c.code}
                     type="button"
                     aria-label={`Switch to ${c.name}`}
-                    onClick={() => handleCurrencyChangeWithConfirmation(c)}
+                    aria-pressed={isSelected}
+                    onClick={() => handleCurrencySelect(c)}
                     className={`p-3 rounded-2xl border text-left text-xs font-medium transition-all touch-target flex flex-col justify-between ${
                       isSelected
-                        ? 'border-[#315446] bg-[#315446]/10 text-[#315446] font-bold shadow-sm'
+                        ? 'border-[#315446] bg-[#315446]/10 text-[#315446] dark:text-[#9DC1B1] dark:border-[#4C7B68] font-bold shadow-sm'
                         : 'border-border bg-card hover:bg-secondary text-foreground'
                     }`}
                   >
@@ -512,6 +538,7 @@ export default function SettingsPage() {
                   setTheme('light');
                   showToast({ title: 'Theme Updated', description: 'Switched to Light Mode', type: 'info' });
                 }}
+                aria-pressed={theme === 'light'}
                 className={`flex flex-col items-start gap-2 p-4 rounded-2xl border text-left transition-all touch-target ${
                   theme === 'light'
                     ? 'border-[#315446] bg-[#315446]/10 text-[#315446] shadow-sm'
@@ -538,9 +565,10 @@ export default function SettingsPage() {
                   setTheme('dark');
                   showToast({ title: 'Theme Updated', description: 'Switched to Dark Mode', type: 'info' });
                 }}
+                aria-pressed={theme === 'dark'}
                 className={`flex flex-col items-start gap-2 p-4 rounded-2xl border text-left transition-all touch-target ${
                   theme === 'dark'
-                    ? 'border-[#4C7B68] bg-[#4C7B68]/20 text-[#4C7B68] shadow-sm'
+                    ? 'border-[#4C7B68] bg-[#4C7B68]/20 text-[#9DC1B1] shadow-sm'
                     : 'border-border bg-card text-muted-foreground hover:bg-secondary'
                 }`}
               >
@@ -562,7 +590,7 @@ export default function SettingsPage() {
         </section>
       </div>
 
-      {/* BOTTOM ROW: Data Management, Backup & System Diagnostics (Full-width spanning whole screen) */}
+      {/* BOTTOM ROW: Data Management & Portability */}
       <section
         aria-labelledby="data-settings-heading"
         className="p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 space-y-6"
@@ -578,7 +606,7 @@ export default function SettingsPage() {
               </h2>
             </div>
             <p className="text-xs text-muted-foreground">
-              Manage local browser storage, import financial backups, or export all your records.
+              Manage local browser storage, import financial backups, or export your records as JSON or CSV.
             </p>
           </div>
 
@@ -591,7 +619,7 @@ export default function SettingsPage() {
         </div>
 
         {/* 4 Storage & Diagnostics Stat Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
           <div className="p-4 rounded-2xl bg-secondary/40 border border-border">
             <span className="text-[11px] text-muted-foreground uppercase font-semibold block">Stored Transactions</span>
             <span className="text-2xl font-black text-foreground mt-1 block">{transactions.length} Records</span>
@@ -617,17 +645,24 @@ export default function SettingsPage() {
         {/* Action Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
           <div className="flex flex-wrap items-center gap-3">
-            {/* Export with Success/Failed notification */}
             <button
               type="button"
-              onClick={handleExport}
+              onClick={handleExportJSON}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold shadow-sm transition-colors touch-target focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               <span>Export Backup (JSON)</span>
             </button>
 
-            {/* Import with Confirmation & Validation */}
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold shadow-sm transition-colors touch-target focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+              <span>Export CSV (Transactions)</span>
+            </button>
+
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -646,15 +681,25 @@ export default function SettingsPage() {
             />
           </div>
 
-          {/* Reset Mock Data with Destructive Confirmation */}
-          <button
-            type="button"
-            onClick={handleResetWithConfirmation}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-300 text-xs font-semibold hover:bg-rose-100/50 dark:hover:bg-rose-950/40 transition-colors touch-target focus-visible:ring-2 focus-visible:ring-rose-500"
-          >
-            <RotateCcw className="w-4 h-4" aria-hidden="true" />
-            <span>Reload Sample Data (PHP)</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleResetWithConfirmation}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-300 text-xs font-semibold hover:bg-rose-100/50 dark:hover:bg-rose-950/40 transition-colors touch-target focus-visible:ring-2 focus-visible:ring-rose-500"
+            >
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              <span>Reload Sample Data (PHP)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleClearAllWithConfirmation}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-100/60 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs font-semibold hover:bg-rose-200/60 dark:hover:bg-rose-950/70 transition-colors touch-target focus-visible:ring-2 focus-visible:ring-rose-500"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              <span>Clear All Data</span>
+            </button>
+          </div>
         </div>
       </section>
     </div>

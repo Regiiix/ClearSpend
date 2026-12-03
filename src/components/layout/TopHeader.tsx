@@ -46,7 +46,7 @@ const SUGGESTED_SEARCHES: SuggestedSearch[] = [
   { label: 'Utilities & Bills', category: 'Expense', icon: Zap, color: '#C88A2E' },
   { label: 'Transportation', category: 'Expense', icon: Car, color: '#3D7068' },
   { label: 'Housing & Rent', category: 'Expense', icon: Home, color: '#264638' },
-  { label: 'Freelance & Services', category: 'Income', icon: Laptop, color: '#3A7563' },
+  { label: 'Freelance & Side Gig', category: 'Income', icon: Laptop, color: '#3A7563' },
   { label: 'Investments', category: 'Income', icon: TrendingUp, color: '#4E8752' },
 ];
 
@@ -72,10 +72,17 @@ export const TopHeader = memo(function TopHeader() {
   const notificationRef = useRef<HTMLDivElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
+  // Sync local search input when global searchQuery changes externally
+  useEffect(() => {
+    setLocalSearch(searchQuery);
+  }, [searchQuery]);
+
   const firstName = userProfile.name ? userProfile.name.split(' ')[0] : 'Jeffrey';
 
-  // Find alert budgets for notifications
-  const alertBudgets = budgetGoals.filter((b) => (b.currentSpent / b.limitAmount) >= 0.75);
+  // Find alert budgets for notifications (guard limitAmount > 0)
+  const alertBudgets = budgetGoals.filter(
+    (b) => b.limitAmount > 0 && b.currentSpent / b.limitAmount >= 0.75
+  );
 
   // Recent unique transaction notes or categories
   const recentItems = useMemo(() => {
@@ -136,6 +143,24 @@ export const TopHeader = memo(function TopHeader() {
     }
   };
 
+  const handleFlowFilter = (type: 'income' | 'expense') => {
+    setLocalSearch('');
+    setSearchQuery('');
+    setIsSearchFocused(false);
+    showToast({
+      title: 'Flow Filter Applied',
+      description: `Showing ${type === 'income' ? 'Money In (Income)' : 'Money Out (Expense)'} records.`,
+      type: 'info',
+      duration: 2500,
+    });
+    router.push(`/transactions?type=${type}`);
+  };
+
+  const handleClearSearch = () => {
+    setLocalSearch('');
+    setSearchQuery('');
+  };
+
   // Close dropdowns on outside click or escape key
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -162,6 +187,8 @@ export const TopHeader = memo(function TopHeader() {
     };
   }, []);
 
+  const GreetingHeading = pathname === '/' ? 'h1' : 'p';
+
   return (
     <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 sm:mb-8 pt-2 relative z-20">
       {/* Left: Brand Sunburst + Dynamic Greeting */}
@@ -170,40 +197,51 @@ export const TopHeader = memo(function TopHeader() {
           <BrandLogo size={42} />
         </div>
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+          <GreetingHeading className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
             Hello, {firstName}!
-          </h1>
+          </GreetingHeading>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            {userProfile.greetingSubtitle || 'Explore information and activity about your property'}
+            {userProfile.greetingSubtitle || 'Track your spending, budgets, and cash flow at a glance'}
           </p>
         </div>
       </div>
 
       {/* Right: Floating Pill Search Bar + Actions */}
-      <div className="flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 w-full md:w-auto">
+      <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-2.5 w-full md:w-auto">
         {/* Floating Pill Search Bar with Interactive Auto-Suggestions */}
         <div className="relative flex-1 sm:flex-initial sm:w-64 md:w-80" ref={searchContainerRef}>
           <form
             onSubmit={handleSearchSubmit}
-            className="relative flex items-center bg-card shadow-soft-card rounded-full pl-4 pr-1.5 py-1.5 border border-black/5 dark:border-white/5 focus-within:ring-2 focus-within:ring-primary w-full"
+            className="relative flex items-center bg-card shadow-soft-card rounded-full pl-4 pr-1 py-1 border border-black/5 dark:border-white/5 focus-within:ring-2 focus-within:ring-primary w-full"
           >
             <input
+              id="global-search-input"
               type="search"
-              placeholder="Search e.g. Groceries, Salary..."
+              placeholder="Search e.g. Groceries, Salary... (/)"
               value={localSearch}
               onFocus={() => setIsSearchFocused(true)}
               onChange={(e) => {
                 setLocalSearch(e.target.value);
                 setSearchQuery(e.target.value);
               }}
-              className="w-full text-xs sm:text-sm bg-transparent text-foreground placeholder:text-muted-foreground/60 focus:outline-none pr-2"
+              className="w-full text-xs sm:text-sm bg-transparent text-foreground placeholder:text-muted-foreground/60 focus:outline-none pr-1"
               aria-label="Search records and activity"
               aria-expanded={isSearchFocused}
               aria-autocomplete="list"
             />
+            {localSearch && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="w-9 h-9 rounded-full text-muted-foreground hover:text-foreground flex items-center justify-center shrink-0 transition-colors focus-visible:ring-2 focus-visible:ring-primary touch-target"
+                aria-label="Clear search query"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
             <button
               type="submit"
-              className="w-8 h-8 rounded-full bg-[#1B2321] text-white flex items-center justify-center shrink-0 hover:bg-[#2C3532] transition-colors focus-visible:ring-2 focus-visible:ring-primary"
+              className="w-9 h-9 rounded-full bg-[#1B2321] dark:bg-primary text-white flex items-center justify-center shrink-0 hover:bg-[#2C3532] dark:hover:bg-primary-hover transition-colors focus-visible:ring-2 focus-visible:ring-primary touch-target"
               aria-label="Submit search"
             >
               <Search className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
@@ -215,7 +253,7 @@ export const TopHeader = memo(function TopHeader() {
             <div
               role="listbox"
               aria-label="Search suggestions"
-              className="absolute left-0 right-0 top-12 p-3.5 rounded-3xl bg-card border border-border shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150 space-y-3 max-h-80 overflow-y-auto"
+              className="absolute left-0 right-0 top-14 p-3.5 rounded-3xl bg-card border border-border shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150 space-y-3 max-h-80 overflow-y-auto"
             >
               {/* Category Suggestions */}
               <div>
@@ -235,7 +273,7 @@ export const TopHeader = memo(function TopHeader() {
                         key={item.label}
                         type="button"
                         onClick={() => handleSelectSuggestion(item.label)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/60 hover:bg-secondary text-xs font-semibold text-foreground transition-all hover:scale-105 active:scale-95 group"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/60 hover:bg-secondary text-xs font-semibold text-foreground transition-all active:scale-95"
                       >
                         <span
                           className="w-4 h-4 rounded-md flex items-center justify-center shrink-0"
@@ -264,16 +302,16 @@ export const TopHeader = memo(function TopHeader() {
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    onClick={() => handleSelectSuggestion('Money In')}
-                    className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-[#226E3F] dark:text-[#7DE0A2] border border-emerald-200 dark:border-emerald-800 text-xs font-bold hover:bg-emerald-100 transition-colors"
+                    onClick={() => handleFlowFilter('income')}
+                    className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-[#226E3F] dark:text-[#7DE0A2] border border-emerald-200 dark:border-emerald-800 text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors touch-target"
                   >
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Money In (Income)</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleSelectSuggestion('Money Out')}
-                    className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-[#B83838] dark:text-[#F3989B] border border-rose-200 dark:border-rose-800 text-xs font-bold hover:bg-rose-100 transition-colors"
+                    onClick={() => handleFlowFilter('expense')}
+                    className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-[#B83838] dark:text-[#F3989B] border border-rose-200 dark:border-rose-800 text-xs font-bold hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors touch-target"
                   >
                     <ArrowDownRight className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Money Out (Expense)</span>
@@ -306,13 +344,13 @@ export const TopHeader = memo(function TopHeader() {
           )}
         </div>
 
-        {/* Quick Add Transaction Pill Button */}
+        {/* Quick Add Transaction Pill Button (Mobile only — Desktop uses Sidebar dock) */}
         <button
           type="button"
           onClick={() => openAddModal()}
-          className="w-10 h-10 rounded-full bg-[#315446] text-white shadow-soft-card flex items-center justify-center hover:bg-[#264338] transition-all hover:scale-105 touch-target focus-visible:ring-2 focus-visible:ring-primary"
+          className="md:hidden w-11 h-11 rounded-full bg-[#315446] text-white shadow-soft-card flex items-center justify-center hover:bg-[#264338] transition-all hover:scale-105 touch-target focus-visible:ring-2 focus-visible:ring-primary"
           aria-label="Add transaction"
-          title="Add New Transaction"
+          title="Add New Transaction (N)"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
         </button>
@@ -322,14 +360,14 @@ export const TopHeader = memo(function TopHeader() {
           <button
             type="button"
             onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
-            className="relative w-10 h-10 rounded-full bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all hover:scale-105 touch-target focus-visible:ring-2 focus-visible:ring-primary"
+            className="relative w-11 h-11 rounded-full bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all hover:scale-105 touch-target focus-visible:ring-2 focus-visible:ring-primary"
             aria-label="View notifications"
-            title="System Notifications"
+            title="Budget Notifications"
             aria-expanded={isNotificationsOpen}
           >
             <Bell className="w-4 h-4" aria-hidden="true" />
             {alertBudgets.length > 0 && (
-              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-card" />
+              <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-card" />
             )}
           </button>
 
@@ -338,14 +376,14 @@ export const TopHeader = memo(function TopHeader() {
             <div
               role="dialog"
               aria-label="Notifications"
-              className="absolute right-0 top-12 w-[calc(100vw-2.5rem)] sm:w-80 max-w-sm p-4 rounded-3xl bg-card border border-border shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+              className="absolute right-0 top-13 w-[calc(100vw-2.5rem)] sm:w-80 max-w-sm p-4 rounded-3xl bg-card border border-border shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150"
             >
               <div className="flex items-center justify-between pb-2 mb-3 border-b border-border">
                 <span className="text-xs font-bold text-foreground">Notifications</span>
                 <button
                   type="button"
                   onClick={() => setIsNotificationsOpen(false)}
-                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
+                  className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary touch-target flex items-center justify-center"
                   aria-label="Close notifications"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -355,9 +393,14 @@ export const TopHeader = memo(function TopHeader() {
               <div className="space-y-2.5 max-h-60 overflow-y-auto">
                 {alertBudgets.length > 0 ? (
                   alertBudgets.map((b) => (
-                    <div
+                    <button
                       key={b.id}
-                      className="p-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 flex items-start gap-2.5 text-xs"
+                      type="button"
+                      onClick={() => {
+                        setIsNotificationsOpen(false);
+                        router.push('/budget');
+                      }}
+                      className="w-full text-left p-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 flex items-start gap-2.5 text-xs hover:bg-amber-100/70 dark:hover:bg-amber-950/70 transition-colors"
                     >
                       <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
                       <div>
@@ -366,7 +409,7 @@ export const TopHeader = memo(function TopHeader() {
                           Reached {Math.round((b.currentSpent / b.limitAmount) * 100)}% of monthly limit.
                         </p>
                       </div>
-                    </div>
+                    </button>
                   ))
                 ) : (
                   <div className="p-3 text-center text-xs text-muted-foreground">
@@ -383,11 +426,11 @@ export const TopHeader = memo(function TopHeader() {
         <button
           type="button"
           onClick={togglePrivacyMode}
-          className={`w-10 h-10 rounded-full bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex items-center justify-center transition-all hover:scale-105 touch-target focus-visible:ring-2 focus-visible:ring-primary ${
+          className={`w-11 h-11 rounded-full bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex items-center justify-center transition-all hover:scale-105 touch-target focus-visible:ring-2 focus-visible:ring-primary ${
             isPrivacyMode ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground hover:text-foreground'
           }`}
           aria-label={isPrivacyMode ? 'Deactivate Privacy Shield' : 'Activate Privacy Shield (mask balances)'}
-          title={isPrivacyMode ? 'Privacy Shield Active (Balances masked)' : 'Privacy Shield Off (Click to mask)'}
+          title={isPrivacyMode ? 'Privacy Shield Active (Press P to unmask)' : 'Privacy Shield Off (Press P to mask)'}
         >
           {isPrivacyMode ? (
             <EyeOff className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
@@ -396,11 +439,11 @@ export const TopHeader = memo(function TopHeader() {
           )}
         </button>
 
-        {/* Dedicated Theme Toggle Button */}
+        {/* Dedicated Theme Toggle Button (Mobile only — Desktop uses Sidebar dock) */}
         <button
           type="button"
           onClick={toggleTheme}
-          className="w-10 h-10 rounded-full bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all hover:scale-105 touch-target focus-visible:ring-2 focus-visible:ring-primary"
+          className="md:hidden w-11 h-11 rounded-full bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all hover:scale-105 touch-target focus-visible:ring-2 focus-visible:ring-primary"
           aria-label={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} theme`}
           title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} theme`}
         >

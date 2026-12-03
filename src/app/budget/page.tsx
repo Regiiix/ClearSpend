@@ -9,8 +9,25 @@ import { BudgetGoal } from '@/lib/types';
 import { formatCurrency } from '@/lib/utils';
 import { PlusCircle, Target, ShieldCheck, AlertTriangle } from 'lucide-react';
 
+function formatMonthLabel(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
 export default function BudgetPage() {
-  const { budgetGoals, deleteBudgetGoal, currency } = useFinance();
+  const {
+    budgetGoals,
+    deleteBudgetGoal,
+    currency,
+    isPrivacyMode,
+    selectedMonth,
+    setSelectedMonth,
+    availableMonths,
+  } = useFinance();
   const { confirmAction } = useConfirmation();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -27,12 +44,12 @@ export default function BudgetPage() {
   };
 
   const handleDeleteWithConfirmation = (goal: BudgetGoal) => {
+    const capDisplay = isPrivacyMode
+      ? `${currency.symbol}••••••`
+      : formatCurrency(goal.limitAmount, currency.symbol);
     confirmAction({
       title: 'Remove Budget Target?',
-      description: `Are you sure you want to delete the spending cap of ${formatCurrency(
-        goal.limitAmount,
-        currency.symbol
-      )} for ${goal.category}?`,
+      description: `Are you sure you want to delete the spending cap of ${capDisplay} for ${goal.category}?`,
       confirmLabel: 'Remove Target',
       cancelLabel: 'Keep Target',
       isDestructive: true,
@@ -51,8 +68,14 @@ export default function BudgetPage() {
 
   const overBudgetCount = budgetGoals.filter((b) => b.currentSpent > b.limitAmount).length;
   const nearLimitCount = budgetGoals.filter(
-    (b) => b.currentSpent <= b.limitAmount && b.currentSpent / b.limitAmount >= 0.75
+    (b) =>
+      b.limitAmount > 0 &&
+      b.currentSpent <= b.limitAmount &&
+      b.currentSpent / b.limitAmount >= 0.75
   ).length;
+
+  const maskOrFormat = (val: number) =>
+    isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(val, currency.symbol);
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200">
@@ -67,14 +90,35 @@ export default function BudgetPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenAdd}
-          className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#315446] hover:bg-[#264338] text-white font-bold text-sm shadow-md transition-all active:scale-95 touch-target focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-        >
-          <PlusCircle className="w-5 h-5" aria-hidden="true" />
-          <span>Set Budget Target</span>
-        </button>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div>
+            <label htmlFor="budget-month-select" className="sr-only">
+              Select budget period
+            </label>
+            <select
+              id="budget-month-select"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="px-3.5 py-3 bg-card border border-border rounded-2xl text-xs font-semibold text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target shadow-sm"
+            >
+              {availableMonths.map((ym) => (
+                <option key={ym} value={ym}>
+                  {formatMonthLabel(ym)}
+                </option>
+              ))}
+              <option value="all">All Time</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenAdd}
+            className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#315446] hover:bg-[#264338] text-white font-bold text-sm shadow-md transition-all active:scale-95 touch-target focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          >
+            <PlusCircle className="w-5 h-5" aria-hidden="true" />
+            <span>Set Budget Target</span>
+          </button>
+        </div>
       </div>
 
       {/* Aggregate Overview Card */}
@@ -83,11 +127,11 @@ export default function BudgetPage() {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Total Budgeted Cap
           </p>
-          <p className="text-3xl font-black text-foreground mt-1">
-            {formatCurrency(totalBudgeted, currency.symbol)}
+          <p className="text-3xl font-black text-foreground mt-1 tabular-nums">
+            {maskOrFormat(totalBudgeted)}
           </p>
-          <p className="text-xs text-muted-foreground mt-1">
-            Across {budgetGoals.length} categories
+          <p className="text-xs text-muted-foreground mt-1 tabular-nums">
+            Across {budgetGoals.length} {budgetGoals.length === 1 ? 'category' : 'categories'}
           </p>
         </div>
 
@@ -95,10 +139,10 @@ export default function BudgetPage() {
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Total Spent
           </p>
-          <p className="text-3xl font-black text-[#B83838] dark:text-[#F3989B] mt-1">
-            {formatCurrency(totalSpentInBudgets, currency.symbol)}
+          <p className="text-3xl font-black text-[#B83838] dark:text-[#F3989B] mt-1 tabular-nums">
+            {maskOrFormat(totalSpentInBudgets)}
           </p>
-          <p className="text-xs text-muted-foreground mt-1">
+          <p className="text-xs text-muted-foreground mt-1 tabular-nums">
             {overallPercentage}% of total budgeted funds
           </p>
         </div>
@@ -109,24 +153,27 @@ export default function BudgetPage() {
           </p>
           <div className="flex items-center gap-2 mt-2">
             {overBudgetCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FDECEC] text-[#C23C3C] dark:bg-[#381E22] dark:text-[#F3989B] border border-rose-200">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FDECEC] text-[#C23C3C] dark:bg-[#381E22] dark:text-[#F3989B] border border-rose-200 dark:border-rose-800">
                 <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{overBudgetCount} Over Budget</span>
               </span>
             ) : nearLimitCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                 <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{nearLimitCount} Nearing Limit</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#E8F5EC] text-[#247040] dark:bg-[#1C3325] dark:text-[#7DE0A2] border border-emerald-200">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#E8F5EC] text-[#247040] dark:bg-[#1C3325] dark:text-[#7DE0A2] border border-emerald-200 dark:border-emerald-800">
                 <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>All Budgets On Track</span>
               </span>
             )}
           </div>
-          <p className="text-xs text-muted-foreground mt-2">
-            Remaining reserve: <strong className="text-foreground">{formatCurrency(totalRemaining, currency.symbol)}</strong>
+          <p className="text-xs text-muted-foreground mt-2 tabular-nums">
+            {totalRemaining < 0 ? 'Over cap by: ' : 'Remaining reserve: '}
+            <strong className="text-foreground">
+              {maskOrFormat(Math.abs(totalRemaining))}
+            </strong>
           </p>
         </div>
       </div>

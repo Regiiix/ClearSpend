@@ -1,9 +1,10 @@
 'use client';
 
 import React from 'react';
-import { Search, X, SlidersHorizontal, ArrowUpDown } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { CATEGORIES } from '@/lib/constants';
 import { FilterOptions, SortOrder } from '@/lib/types';
+import { useFinance } from '@/context/FinanceContext';
 
 interface TransactionFiltersProps {
   filters: FilterOptions;
@@ -11,26 +12,42 @@ interface TransactionFiltersProps {
   totalMatches: number;
 }
 
-export function TransactionFilters({ filters, setFilters, totalMatches }: TransactionFiltersProps) {
+function formatMonthLabel(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function TransactionFilters({ filters, setFilters }: TransactionFiltersProps) {
+  const { availableMonths, setSearchQuery } = useFinance();
+
   const handleTypeChange = (type: 'all' | 'income' | 'expense') => {
     setFilters((prev) => ({ ...prev, type }));
   };
 
   const hasActiveFilters =
-    filters.search !== '' || filters.type !== 'all' || filters.category !== 'all';
+    filters.search !== '' ||
+    filters.type !== 'all' ||
+    filters.category !== 'all' ||
+    (filters.month && filters.month !== 'all');
 
   const clearFilters = () => {
+    setSearchQuery('');
     setFilters({
       search: '',
       type: 'all',
       category: 'all',
+      month: 'all',
       sortBy: 'date-desc',
     });
   };
 
   return (
     <div className="p-4 sm:p-5 rounded-2xl bg-card border border-border shadow-sm space-y-4">
-      {/* Top Row: Search and Sort */}
+      {/* Top Row: Search, Period, and Sort */}
       <div className="flex flex-col sm:flex-row gap-3">
         {/* Search Input */}
         <div className="relative flex-1">
@@ -40,19 +57,42 @@ export function TransactionFilters({ filters, setFilters, totalMatches }: Transa
             placeholder="Search e.g. Groceries, Salary, Rent, Dining Out..."
             value={filters.search}
             onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
-            className="w-full pl-10 pr-9 py-2.5 bg-background border border-input rounded-xl text-sm placeholder:text-muted-foreground/60 text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
+            className="w-full pl-10 pr-12 py-2.5 bg-background border border-input rounded-xl text-sm placeholder:text-muted-foreground/60 text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
             aria-label="Search transactions"
           />
           {filters.search && (
             <button
               type="button"
-              onClick={() => setFilters((prev) => ({ ...prev, search: '' }))}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                setSearchQuery('');
+                setFilters((prev) => ({ ...prev, search: '' }));
+              }}
+              className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground touch-target flex items-center justify-center rounded-lg"
               aria-label="Clear search"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
+        </div>
+
+        {/* Month / Period Filter */}
+        <div className="flex items-center gap-2 shrink-0">
+          <label htmlFor="month-filter-select" className="sr-only">
+            Filter by month
+          </label>
+          <select
+            id="month-filter-select"
+            value={filters.month || 'all'}
+            onChange={(e) => setFilters((prev) => ({ ...prev, month: e.target.value }))}
+            className="w-full sm:w-40 px-3 py-2.5 bg-background border border-input rounded-xl text-xs font-semibold text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
+          >
+            <option value="all">All Time</option>
+            {availableMonths.map((ym) => (
+              <option key={ym} value={ym}>
+                {formatMonthLabel(ym)}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Sort Dropdown */}
@@ -136,7 +176,7 @@ export function TransactionFilters({ filters, setFilters, totalMatches }: Transa
             id="category-filter"
             value={filters.category}
             onChange={(e) => setFilters((prev) => ({ ...prev, category: e.target.value }))}
-            className="flex-1 sm:flex-initial px-3 py-1.5 bg-background border border-input rounded-xl text-xs font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none"
+            className="flex-1 sm:flex-initial px-3 py-2 bg-background border border-input rounded-xl text-xs font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
           >
             <option value="all">All Categories</option>
             {CATEGORIES.map((cat) => (
@@ -150,7 +190,7 @@ export function TransactionFilters({ filters, setFilters, totalMatches }: Transa
             <button
               type="button"
               onClick={clearFilters}
-              className="text-xs font-semibold text-primary hover:underline px-2 py-1"
+              className="text-xs font-semibold text-primary hover:underline px-3 py-2 touch-target"
             >
               Reset
             </button>
