@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import React, { useEffect, useRef, useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
@@ -20,7 +20,7 @@ import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
-import { cn, formatCurrency } from '@/lib/utils';
+import { cn, formatCurrency, getLocalTodayISO } from '@/lib/utils';
 
 const transactionSchema = z.object({
   type: z.enum(['expense', 'income', 'transfer']),
@@ -46,9 +46,13 @@ export function TransactionModal() {
     deleteTransaction,
     addTransfer,
     editingTransaction,
+    initialModalType,
+    lastUsedAccountId,
     currency,
     accounts,
     allCategories,
+    isAppLocked,
+    isPrivacyMode,
   } = useFinance();
 
   const { showToast } = useToast();
@@ -56,13 +60,13 @@ export function TransactionModal() {
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const mouseDownOnBackdropRef = useRef(false);
 
-  const getTodayISO = () => new Date().toISOString().split('T')[0];
+  const [amountText, setAmountText] = useState('');
 
   const {
     register,
     handleSubmit,
-    control,
     watch,
     setValue,
     reset,
@@ -73,7 +77,7 @@ export function TransactionModal() {
       type: 'expense',
       amount: undefined,
       category: 'Groceries',
-      date: getTodayISO(),
+      date: getLocalTodayISO(),
       note: '',
       accountId: accounts[0]?.id || '',
       toAccountId: accounts[1]?.id || accounts[0]?.id || '',
@@ -82,33 +86,58 @@ export function TransactionModal() {
 
   const selectedType = watch('type');
   const selectedCategory = watch('category');
+  const selectedAccountId = watch('accountId');
 
   const availableCategories =
     selectedType === 'transfer'
       ? []
       : allCategories.filter((c) => c.type === selectedType || c.type === 'both');
 
+  const defaultAccountId =
+    (lastUsedAccountId && accounts.some((a) => a.id === lastUsedAccountId)
+      ? lastUsedAccountId
+      : accounts[0]?.id) || '';
+
   useEffect(() => {
-    if (isAddModalOpen) {
+    if (isAddModalOpen && !isAppLocked) {
       if (editingTransaction) {
+        setAmountText(String(editingTransaction.amount));
+        const fromAcc = editingTransaction.accountId || defaultAccountId;
+        const fallbackToAcc =
+          accounts.find((a) => a.id !== fromAcc)?.id || accounts[0]?.id || '';
         reset({
           type: editingTransaction.type,
           amount: editingTransaction.amount,
           category: editingTransaction.category,
           date: editingTransaction.date,
           note: editingTransaction.note || '',
-          accountId: editingTransaction.accountId || accounts[0]?.id || '',
-          toAccountId: editingTransaction.toAccountId || accounts[1]?.id || '',
+          accountId: fromAcc,
+          toAccountId: editingTransaction.toAccountId || fallbackToAcc,
         });
       } else {
+        setAmountText('');
+        const startType =
+          initialModalType === 'transfer' && accounts.length < 2 ? 'expense' : initialModalType;
+        const startCategories = allCategories.filter(
+          (c) => c.type === startType || c.type === 'both'
+        );
+        const defaultCat =
+          startType === 'transfer'
+            ? 'Account Transfer'
+            : startCategories.find((c) => c.name === 'Groceries')?.name ||
+              startCategories[0]?.name ||
+              'Groceries';
+        const fallbackToAcc =
+          accounts.find((a) => a.id !== defaultAccountId)?.id || accounts[0]?.id || '';
+
         reset({
-          type: 'expense',
+          type: startType,
           amount: undefined,
-          category: 'Groceries',
-          date: getTodayISO(),
+          category: defaultCat,
+          date: getLocalTodayISO(),
           note: '',
-          accountId: accounts[0]?.id || '',
-          toAccountId: accounts[1]?.id || accounts[0]?.id || '',
+          accountId: defaultAccountId,
+          toAccountId: fallbackToAcc,
         });
       }
 
@@ -122,17 +151,31 @@ export function TransactionModal() {
     } else if (dialogRef.current?.open) {
       dialogRef.current.close();
     }
-  }, [isAddModalOpen, editingTransaction, accounts, reset]);
+  }, [
+    isAddModalOpen,
+    isAppLocked,
+    editingTransaction,
+    initialModalType,
+    defaultAccountId,
+    accounts,
+    allCategories,
+    reset,
+  ]);
 
   const handleTypeChange = (newType: 'expense' | 'income' | 'transfer') => {
-    setValue('type', newType);
+    setValue('type', newType, { shouldDirty: true });
     if (newType === 'transfer') {
-      setValue('category', 'Account Transfer');
+      setValue('category', 'Account Transfer', { shouldDirty: true });
+      const curFrom = selectedAccountId || defaultAccountId;
+      const distinctTo = accounts.find((a) => a.id !== curFrom)?.id || '';
+      if (distinctTo) {
+        setValue('toAccountId', distinctTo, { shouldDirty: true });
+      }
       return;
     }
     const validCats = allCategories.filter((c) => c.type === newType || c.type === 'both');
     if (!validCats.some((c) => c.name === selectedCategory)) {
-      setValue('category', validCats[0]?.name || '');
+      setValue('category', validCats[0]?.name || '', { shouldDirty: true });
     }
   };
 
@@ -152,14 +195,19 @@ export function TransactionModal() {
     }
   };
 
+  const handleBackdropMouseDown = (e: React.MouseEvent<HTMLDialogElement>) => {
+    mouseDownOnBackdropRef.current = e.target === dialogRef.current;
+  };
+
   const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
-    if (e.target === dialogRef.current) {
+    if (mouseDownOnBackdropRef.current && e.target === dialogRef.current) {
       handleDismiss();
     }
+    mouseDownOnBackdropRef.current = false;
   };
 
   const onSubmit = (data: FormValues) => {
-    if (data.type === 'transfer' && !editingTransaction) {
+    if (data.type === 'transfer') {
       if (!data.accountId || !data.toAccountId || data.accountId === data.toAccountId) {
         showToast({
           title: 'Validation Error',
@@ -168,15 +216,18 @@ export function TransactionModal() {
         });
         return;
       }
-      addTransfer({
-        fromAccountId: data.accountId,
-        toAccountId: data.toAccountId,
-        amount: Number(data.amount),
-        date: data.date,
-        note: data.note,
-      });
-      closeAddModal();
-      return;
+
+      if (!editingTransaction) {
+        addTransfer({
+          fromAccountId: data.accountId,
+          toAccountId: data.toAccountId,
+          amount: Number(data.amount),
+          date: data.date,
+          note: data.note,
+        });
+        closeAddModal();
+        return;
+      }
     }
 
     if (editingTransaction) {
@@ -217,12 +268,12 @@ export function TransactionModal() {
 
   const handleDeleteInModal = () => {
     if (!editingTransaction) return;
+    const maskedAmt = isPrivacyMode
+      ? `${currency.symbol}••••••`
+      : formatCurrency(editingTransaction.amount, currency.symbol);
     confirmAction({
       title: 'Delete Transaction Record?',
-      description: `Are you sure you want to remove this ${editingTransaction.type} record of ${formatCurrency(
-        editingTransaction.amount,
-        currency.symbol
-      )} for ${editingTransaction.category}? You can undo this immediately after deleting.`,
+      description: `Are you sure you want to remove this ${editingTransaction.type} record of ${maskedAmt} for ${editingTransaction.category}? You can undo this immediately after deleting.`,
       confirmLabel: 'Delete Record',
       cancelLabel: 'Keep Record',
       isDestructive: true,
@@ -233,7 +284,21 @@ export function TransactionModal() {
     });
   };
 
-  if (!isAddModalOpen) return null;
+  if (!isAddModalOpen || isAppLocked) return null;
+
+  const missingCategoryFallback =
+    editingTransaction &&
+    selectedType !== 'transfer' &&
+    editingTransaction.category &&
+    !availableCategories.some((c) => c.name === editingTransaction.category);
+
+  const missingFromAccountFallback =
+    editingTransaction?.accountId &&
+    !accounts.some((a) => a.id === editingTransaction.accountId);
+
+  const missingToAccountFallback =
+    editingTransaction?.toAccountId &&
+    !accounts.some((a) => a.id === editingTransaction.toAccountId);
 
   return (
     <dialog
@@ -242,21 +307,22 @@ export function TransactionModal() {
         e.preventDefault();
         handleDismiss();
       }}
+      onMouseDown={handleBackdropMouseDown}
       onClick={handleBackdropClick}
       aria-labelledby="transaction-modal-title"
       className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-lg p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
       <div className="w-full bg-card text-card-foreground border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border bg-secondary/30">
+        <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border bg-secondary/30">
           <div>
             <h2 id="transaction-modal-title" className="text-base sm:text-lg font-bold tracking-tight">
               {editingTransaction ? 'Edit Transaction' : 'Record Transaction'}
             </h2>
             <p className="text-[11px] sm:text-xs text-muted-foreground">
               {editingTransaction
-                ? 'Update transaction amount, category or note'
-                : 'Frictionless entry for income, expense, or transfer'}
+                ? 'Update amount, category, or date'
+                : 'Enter an amount and pick a category'}
             </p>
           </div>
           <button
@@ -270,16 +336,23 @@ export function TransactionModal() {
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto max-h-[75vh]">
+        <form
+          noValidate
+          onSubmit={handleSubmit(onSubmit, onInvalid)}
+          className="p-4 sm:p-6 space-y-4 overflow-y-auto"
+        >
           {/* 1. Segmented Control (Expense / Income / Transfer) */}
           <div>
-            <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-              Transaction Flow
-            </label>
+            <span
+              id="tx-flow-label"
+              className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5"
+            >
+              Type
+            </span>
             <div
               role="radiogroup"
-              aria-label="Transaction Type"
-              className={`grid ${accounts.length >= 2 ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 p-1 bg-secondary rounded-2xl`}
+              aria-labelledby="tx-flow-label"
+              className={`grid ${accounts.length >= 2 || selectedType === 'transfer' ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 p-1 bg-secondary rounded-2xl`}
             >
               <button
                 type="button"
@@ -287,14 +360,14 @@ export function TransactionModal() {
                 aria-checked={selectedType === 'expense'}
                 onClick={() => handleTypeChange('expense')}
                 className={cn(
-                  'flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl font-bold text-xs transition-all touch-target focus-visible:ring-2 focus-visible:ring-rose-500',
+                  'flex items-center justify-center gap-1 py-2 px-2 rounded-xl font-bold text-xs transition-all touch-target whitespace-nowrap focus-visible:ring-2 focus-visible:ring-rose-500',
                   selectedType === 'expense'
                     ? 'bg-[#B83838] text-white shadow-md'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
                 <ArrowDownRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" aria-hidden="true" />
-                <span className="truncate">Money Out</span>
+                <span>Money Out</span>
               </button>
 
               <button
@@ -303,31 +376,32 @@ export function TransactionModal() {
                 aria-checked={selectedType === 'income'}
                 onClick={() => handleTypeChange('income')}
                 className={cn(
-                  'flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl font-bold text-xs transition-all touch-target focus-visible:ring-2 focus-visible:ring-emerald-500',
+                  'flex items-center justify-center gap-1 py-2 px-2 rounded-xl font-bold text-xs transition-all touch-target whitespace-nowrap focus-visible:ring-2 focus-visible:ring-emerald-500',
                   selectedType === 'income'
                     ? 'bg-[#226E3F] text-white shadow-md'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
                 <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" aria-hidden="true" />
-                <span className="truncate">Money In</span>
+                <span>Money In</span>
               </button>
 
-              {accounts.length >= 2 && (
+              {(accounts.length >= 2 || selectedType === 'transfer') && (
                 <button
                   type="button"
                   role="radio"
                   aria-checked={selectedType === 'transfer'}
                   onClick={() => handleTypeChange('transfer')}
+                  disabled={accounts.length < 2}
                   className={cn(
-                    'flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl font-bold text-xs transition-all touch-target focus-visible:ring-2 focus-visible:ring-primary',
+                    'flex items-center justify-center gap-1 py-2 px-2 rounded-xl font-bold text-xs transition-all touch-target whitespace-nowrap focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50',
                     selectedType === 'transfer'
                       ? 'bg-[#315446] text-white shadow-md'
                       : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" aria-hidden="true" />
-                  <span className="truncate">Transfer</span>
+                  <span>Transfer</span>
                 </button>
               )}
             </div>
@@ -341,48 +415,105 @@ export function TransactionModal() {
             >
               Amount ({currency.code})
             </label>
-            <div className="flex items-center gap-3 rounded-2xl border border-input bg-background/60 focus-within:bg-background focus-within:ring-2 focus-within:ring-primary focus-within:border-transparent transition-all px-4 py-1.5">
+            <div className="flex items-center gap-3 rounded-2xl border border-input bg-background/60 focus-within:bg-background focus-within:ring-2 focus-within:ring-primary focus-within:border-transparent transition-all px-4 py-1">
               <span className="text-2xl sm:text-3xl font-black text-muted-foreground select-none shrink-0 pointer-events-none">
                 {currency.symbol}
               </span>
-              <Controller
-                name="amount"
-                control={control}
-                render={({ field }) => (
-                  <input
-                    {...field}
-                    id="tx-amount"
-                    ref={(e) => {
-                      field.ref(e);
-                      amountInputRef.current = e;
-                    }}
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="0.00"
-                    inputMode="decimal"
-                    value={field.value !== undefined ? field.value : ''}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      field.onChange(val === '' ? undefined : parseFloat(val));
-                    }}
-                    className="w-full py-2.5 text-3xl sm:text-4xl font-black bg-transparent text-foreground placeholder:text-muted-foreground/30 focus:outline-none tabular-nums"
-                    aria-describedby={errors.amount ? 'tx-amount-error' : undefined}
-                    aria-invalid={!!errors.amount}
-                  />
-                )}
+              <input
+                id="tx-amount"
+                ref={amountInputRef}
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={amountText}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) return;
+                  setAmountText(raw);
+                  const num = raw === '' || raw === '.' ? undefined : parseFloat(raw);
+                  setValue('amount', num as any, { shouldDirty: true, shouldValidate: Boolean(errors.amount) });
+                }}
+                className="w-full py-2 text-3xl sm:text-4xl font-black bg-transparent text-foreground placeholder:text-muted-foreground/30 focus:outline-none tabular-nums"
+                aria-describedby={errors.amount ? 'tx-amount-error' : undefined}
+                aria-invalid={!!errors.amount}
               />
             </div>
             {errors.amount && (
-              <p id="tx-amount-error" className="text-xs text-rose-500 font-medium mt-1.5" role="alert">
+              <p id="tx-amount-error" className="text-xs text-rose-600 dark:text-rose-400 font-medium mt-1.5" role="alert">
                 {errors.amount.message}
               </p>
             )}
           </div>
 
-          {/* Account Selector(s) */}
-          {accounts.length > 0 && (
-            selectedType === 'transfer' ? (
+          {/* 3. Category Quick-Pick + Dropdown (hidden for transfers) */}
+          {selectedType !== 'transfer' && (
+            <div>
+              <label
+                htmlFor="tx-category"
+                className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 flex items-center gap-1.5"
+              >
+                <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Category</span>
+              </label>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-2.5">
+                {availableCategories.slice(0, 6).map((cat) => {
+                  const isSelected = selectedCategory === cat.name;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() =>
+                        setValue('category', cat.name, { shouldValidate: true, shouldDirty: true })
+                      }
+                      className={cn(
+                        'flex items-center gap-2 p-2 rounded-2xl border text-left text-xs font-medium transition-all touch-target focus-visible:ring-2 focus-visible:ring-primary',
+                        isSelected
+                          ? 'border-primary bg-primary/10 text-primary dark:text-accent-foreground font-bold shadow-sm'
+                          : 'border-border bg-card hover:bg-secondary text-foreground'
+                      )}
+                    >
+                      <div
+                        className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: `${cat.color}20` }}
+                      >
+                        <CategoryIcon name={cat.icon} color={cat.color} className="w-4 h-4" />
+                      </div>
+                      <span className="truncate">{cat.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <select
+                id="tx-category"
+                {...register('category')}
+                className="w-full px-4 py-2.5 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
+                aria-invalid={!!errors.category}
+                aria-describedby={errors.category ? 'tx-category-error' : undefined}
+              >
+                {missingCategoryFallback && (
+                  <option value={editingTransaction.category}>
+                    {editingTransaction.category} (Deleted)
+                  </option>
+                )}
+                {availableCategories.map((cat) => (
+                  <option key={cat.id} value={cat.name}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+              {errors.category && (
+                <p id="tx-category-error" className="text-xs text-rose-600 dark:text-rose-400 font-medium mt-1.5" role="alert">
+                  {errors.category.message}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* 4. Account Selector(s) */}
+          {accounts.length > 0 &&
+            (selectedType === 'transfer' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="tx-from-account" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
@@ -393,6 +524,9 @@ export function TransactionModal() {
                     {...register('accountId')}
                     className="w-full px-3.5 py-2.5 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
                   >
+                    {missingFromAccountFallback && (
+                      <option value={editingTransaction!.accountId}>Previous Account (Removed)</option>
+                    )}
                     {accounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
                         {acc.name}
@@ -409,6 +543,9 @@ export function TransactionModal() {
                     {...register('toAccountId')}
                     className="w-full px-3.5 py-2.5 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
                   >
+                    {missingToAccountFallback && (
+                      <option value={editingTransaction!.toAccountId}>Previous Account (Removed)</option>
+                    )}
                     {accounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
                         {acc.name}
@@ -431,6 +568,9 @@ export function TransactionModal() {
                   {...register('accountId')}
                   className="w-full px-4 py-2.5 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
                 >
+                  {missingFromAccountFallback && (
+                    <option value={editingTransaction!.accountId}>Previous Account (Removed)</option>
+                  )}
                   {accounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
                       {acc.name}
@@ -438,119 +578,60 @@ export function TransactionModal() {
                   ))}
                 </select>
               </div>
-            )
-          )}
+            ))}
 
-          {/* 3. Category Selector (hidden for transfers) */}
-          {selectedType !== 'transfer' && (
+          {/* 5. Compact Date & Note Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label
-                htmlFor="tx-category"
-                className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1.5"
+                htmlFor="tx-date"
+                className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 flex items-center gap-1.5"
               >
-                <Tag className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Category</span>
+                <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Date</span>
               </label>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
-                {availableCategories.slice(0, 6).map((cat) => {
-                  const isSelected = selectedCategory === cat.name;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setValue('category', cat.name, { shouldValidate: true })}
-                      className={cn(
-                        'flex items-center gap-2.5 p-2.5 rounded-2xl border text-left text-xs font-medium transition-all touch-target focus-visible:ring-2 focus-visible:ring-primary',
-                        isSelected
-                          ? 'border-primary bg-primary/10 text-primary font-bold shadow-sm'
-                          : 'border-border bg-card hover:bg-secondary text-foreground'
-                      )}
-                    >
-                      <div
-                        className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: `${cat.color}20` }}
-                      >
-                        <CategoryIcon name={cat.icon} color={cat.color} className="w-4 h-4" />
-                      </div>
-                      <span className="truncate">{cat.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="relative">
-                <select
-                  id="tx-category"
-                  {...register('category')}
-                  className="w-full px-4 py-3 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
-                  aria-describedby={errors.category ? 'tx-category-error' : undefined}
-                >
-                  {availableCategories.map((cat) => (
-                    <option key={cat.id} value={cat.name}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {errors.category && (
-                <p id="tx-category-error" className="text-xs text-rose-500 font-medium mt-1.5" role="alert">
-                  {errors.category.message}
+              <input
+                id="tx-date"
+                type="date"
+                {...register('date')}
+                className="w-full px-3.5 py-2.5 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
+                aria-invalid={!!errors.date}
+                aria-describedby={errors.date ? 'tx-date-error' : undefined}
+              />
+              {errors.date && (
+                <p id="tx-date-error" className="text-xs text-rose-600 dark:text-rose-400 font-medium mt-1.5" role="alert">
+                  {errors.date.message}
                 </p>
               )}
             </div>
-          )}
 
-          {/* 4. Date Picker */}
-          <div>
-            <label
-              htmlFor="tx-date"
-              className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 flex items-center gap-1.5"
-            >
-              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Date</span>
-            </label>
-            <input
-              id="tx-date"
-              type="date"
-              {...register('date')}
-              className="w-full px-4 py-3 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
-              aria-describedby={errors.date ? 'tx-date-error' : undefined}
-            />
-            {errors.date && (
-              <p id="tx-date-error" className="text-xs text-rose-500 font-medium mt-1.5" role="alert">
-                {errors.date.message}
-              </p>
-            )}
-          </div>
-
-          {/* 5. Optional Note Field */}
-          <div>
-            <label
-              htmlFor="tx-note"
-              className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 flex items-center gap-1.5"
-            >
-              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Note (Optional)</span>
-            </label>
-            <input
-              id="tx-note"
-              type="text"
-              placeholder="e.g. Weekly farmer's market"
-              {...register('note')}
-              className="w-full px-4 py-3 bg-background border border-input rounded-2xl text-sm text-foreground placeholder:text-muted-foreground/50 focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
-              maxLength={200}
-            />
+            <div>
+              <label
+                htmlFor="tx-note"
+                className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 flex items-center gap-1.5"
+              >
+                <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Note (Optional)</span>
+              </label>
+              <input
+                id="tx-note"
+                type="text"
+                placeholder="e.g. Weekly farmer's market"
+                {...register('note')}
+                className="w-full px-3.5 py-2.5 bg-background border border-input rounded-2xl text-sm text-foreground placeholder:text-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
+                maxLength={200}
+              />
+            </div>
           </div>
 
           {/* 6. Primary Action */}
-          <div className="pt-2">
+          <div className="pt-1">
             {editingTransaction ? (
               <div className="flex flex-col sm:flex-row items-center gap-3">
                 <button
                   type="button"
                   onClick={handleDeleteInModal}
-                  className="w-full sm:w-auto px-5 py-4 rounded-2xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-sm font-bold flex items-center justify-center gap-2 touch-target focus-visible:ring-2 focus-visible:ring-rose-500 transition-colors"
+                  className="w-full sm:w-auto px-5 py-3.5 rounded-2xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-sm font-bold flex items-center justify-center gap-2 touch-target focus-visible:ring-2 focus-visible:ring-rose-500 transition-colors"
                 >
                   <Trash2 className="w-4 h-4" aria-hidden="true" />
                   <span>Delete Record</span>
@@ -558,7 +639,7 @@ export function TransactionModal() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex-1 w-full py-4 px-6 rounded-2xl bg-[#315446] hover:bg-[#264338] active:scale-[0.99] text-white font-bold text-base shadow-lg transition-all flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 touch-target disabled:opacity-50"
+                  className="flex-1 w-full py-3.5 px-6 rounded-2xl bg-[#315446] hover:bg-[#264338] active:scale-[0.99] text-white font-bold text-base shadow-lg transition-all flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 touch-target disabled:opacity-50"
                 >
                   <Check className="w-5 h-5 stroke-[2.5]" aria-hidden="true" />
                   <span>Save Changes</span>
@@ -568,7 +649,7 @@ export function TransactionModal() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-4 px-6 rounded-2xl bg-[#315446] hover:bg-[#264338] active:scale-[0.99] text-white font-bold text-base shadow-lg transition-all flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 touch-target disabled:opacity-50"
+                className="w-full py-3.5 px-6 rounded-2xl bg-[#315446] hover:bg-[#264338] active:scale-[0.99] text-white font-bold text-base shadow-lg transition-all flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 touch-target disabled:opacity-50"
               >
                 <Check className="w-5 h-5 stroke-[2.5]" aria-hidden="true" />
                 <span>Save Record</span>

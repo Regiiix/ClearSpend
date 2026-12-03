@@ -209,31 +209,33 @@ export const TopHeader = memo(function TopHeader() {
       {/* Right: Floating Pill Search Bar + Actions */}
       <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-2.5 w-full md:w-auto">
         {/* Floating Pill Search Bar with Interactive Auto-Suggestions */}
-        <div className="relative flex-1 sm:flex-initial sm:w-64 md:w-80" ref={searchContainerRef}>
+        <div className="relative flex-1 min-w-0 sm:flex-initial sm:w-64 md:w-80" ref={searchContainerRef}>
           <form
             onSubmit={handleSearchSubmit}
-            className="relative flex items-center bg-card shadow-soft-card rounded-full pl-4 pr-1 py-1 border border-black/5 dark:border-white/5 focus-within:ring-2 focus-within:ring-primary w-full"
+            className="relative flex items-center bg-card shadow-soft-card rounded-full pl-3.5 sm:pl-4 pr-1 py-1 border border-black/5 dark:border-white/5 focus-within:ring-2 focus-within:ring-primary w-full"
           >
             <input
               id="global-search-input"
+              role="combobox"
               type="search"
-              placeholder="Search e.g. Groceries, Salary... (/)"
+              placeholder="Search e.g. Groceries... (/)"
               value={localSearch}
               onFocus={() => setIsSearchFocused(true)}
               onChange={(e) => {
                 setLocalSearch(e.target.value);
                 setSearchQuery(e.target.value);
               }}
-              className="w-full text-xs sm:text-sm bg-transparent text-foreground placeholder:text-muted-foreground/60 focus:outline-none pr-1"
+              className="w-full min-w-0 text-xs sm:text-sm bg-transparent text-foreground placeholder:text-muted-foreground/60 focus:outline-none pr-1"
               aria-label="Search records and activity"
               aria-expanded={isSearchFocused}
+              aria-controls="global-search-flyout"
               aria-autocomplete="list"
             />
             {localSearch && (
               <button
                 type="button"
                 onClick={handleClearSearch}
-                className="w-9 h-9 rounded-full text-muted-foreground hover:text-foreground flex items-center justify-center shrink-0 transition-colors focus-visible:ring-2 focus-visible:ring-primary touch-target"
+                className="w-8 h-8 rounded-full text-muted-foreground hover:text-foreground flex items-center justify-center shrink-0 transition-colors focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Clear search query"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -241,7 +243,7 @@ export const TopHeader = memo(function TopHeader() {
             )}
             <button
               type="submit"
-              className="w-9 h-9 rounded-full bg-[#1B2321] dark:bg-primary text-white flex items-center justify-center shrink-0 hover:bg-[#2C3532] dark:hover:bg-primary-hover transition-colors focus-visible:ring-2 focus-visible:ring-primary touch-target"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1B2321] dark:bg-primary text-white flex items-center justify-center shrink-0 hover:bg-[#2C3532] dark:hover:bg-primary-hover transition-colors focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="Submit search"
             >
               <Search className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
@@ -251,9 +253,10 @@ export const TopHeader = memo(function TopHeader() {
           {/* Interactive Suggestions Flyout Panel */}
           {isSearchFocused && (
             <div
-              role="listbox"
+              id="global-search-flyout"
+              role="region"
               aria-label="Search suggestions"
-              className="absolute left-0 right-0 top-14 p-3.5 rounded-3xl bg-card border border-border shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150 space-y-3 max-h-80 overflow-y-auto"
+              className="fixed top-28 left-4 right-4 sm:absolute sm:top-14 sm:left-0 sm:right-0 p-3.5 rounded-3xl bg-card border border-border shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150 space-y-3 max-h-80 overflow-y-auto"
             >
               {/* Category Suggestions */}
               <div>
@@ -376,7 +379,7 @@ export const TopHeader = memo(function TopHeader() {
             <div
               role="dialog"
               aria-label="Notifications"
-              className="absolute right-0 top-13 w-[calc(100vw-2.5rem)] sm:w-80 max-w-sm p-4 rounded-3xl bg-card border border-border shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+              className="fixed top-28 left-4 right-4 sm:absolute sm:top-14 sm:left-auto sm:right-0 sm:w-80 max-w-sm mx-auto sm:mx-0 p-4 rounded-3xl bg-card border border-border shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150"
             >
               <div className="flex items-center justify-between pb-2 mb-3 border-b border-border">
                 <span className="text-xs font-bold text-foreground">Notifications</span>
@@ -448,9 +451,9 @@ export const TopHeader = memo(function TopHeader() {
           title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} theme`}
         >
           {theme === 'light' ? (
-            <Sun className="w-4 h-4 text-amber-500" aria-hidden="true" />
+            <Moon className="w-4 h-4 text-slate-600" aria-hidden="true" />
           ) : (
-            <Moon className="w-4 h-4 text-sky-400" aria-hidden="true" />
+            <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" />
           )}
         </button>
       </div>

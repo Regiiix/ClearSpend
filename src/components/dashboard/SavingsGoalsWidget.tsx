@@ -89,7 +89,7 @@ export const SavingsGoalsWidget = memo(function SavingsGoalsWidget() {
                 </div>
                 <div
                   role="progressbar"
-                  aria-valuenow={pct}
+                  aria-valuenow={barWidth}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuetext={`${pct}% of ${goal.name} saved`}

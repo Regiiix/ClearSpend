@@ -5,7 +5,7 @@ interface BrandLogoProps {
   size?: number;
 }
 
-export function BrandLogo({ className = 'text-primary', size = 36 }: BrandLogoProps) {
+export function BrandLogo({ className = '', size = 36 }: BrandLogoProps) {
   // Geometric 8-petal radial sunburst matching reference image
   return (
     <svg

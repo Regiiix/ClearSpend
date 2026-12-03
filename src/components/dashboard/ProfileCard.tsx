@@ -15,7 +15,7 @@ export const ProfileCard = memo(function ProfileCard() {
       .map((n) => n[0])
       .join('')
       .toUpperCase()
-      .slice(0, 2) || 'JM';
+      .slice(0, 2) || 'CS';
 
   const savingsRate =
     totalIncome > 0
@@ -51,7 +51,7 @@ export const ProfileCard = memo(function ProfileCard() {
           {userProfile.name}
         </h2>
         <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-full">
-          {userProfile.email}
+          {userProfile.email || 'Local offline ledger'}
         </p>
 
         <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#315446] dark:text-[#7A9A8B] hover:underline">

@@ -10,7 +10,7 @@ import {
 } from 'recharts';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, getLocalTodayISO } from '@/lib/utils';
 import { Transaction } from '@/lib/types';
 import { LineChart, Table2 } from 'lucide-react';
 
@@ -22,8 +22,18 @@ interface TrajectoryPoint {
   netChange: number;
 }
 
-function buildTrajectorySeries(transactions: Transaction[], period: PeriodType): TrajectoryPoint[] {
-  if (transactions.length === 0) {
+function getTxDelta(tx: Transaction): number {
+  if (tx.type === 'income') return tx.amount;
+  if (tx.type === 'expense') return -tx.amount;
+  return 0; // Transfers move money between own accounts and don't alter net worth
+}
+
+function buildTrajectorySeries(
+  transactions: Transaction[],
+  period: PeriodType,
+  openingBalanceTotal: number
+): TrajectoryPoint[] {
+  if (transactions.length === 0 && openingBalanceTotal === 0) {
     return [];
   }
 
@@ -33,26 +43,25 @@ function buildTrajectorySeries(transactions: Transaction[], period: PeriodType):
   if (period === 'Weekly') {
     const days: TrajectoryPoint[] = [];
     const dayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
-    // Cumulative balance prior to 7-day window
     const startWindow = new Date(today);
     startWindow.setDate(today.getDate() - 6);
-    const startISO = startWindow.toISOString().split('T')[0];
+    const startISO = getLocalTodayISO(startWindow);
 
-    let running = 0;
+    let running = openingBalanceTotal;
     for (const tx of sorted) {
       if (tx.date < startISO) {
-        running += tx.type === 'income' ? tx.amount : -tx.amount;
+        running += getTxDelta(tx);
       }
     }
 
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(today.getDate() - i);
-      const iso = d.toISOString().split('T')[0];
+      const iso = getLocalTodayISO(d);
       let dayNet = 0;
       for (const tx of sorted) {
         if (tx.date === iso) {
-          dayNet += tx.type === 'income' ? tx.amount : -tx.amount;
+          dayNet += getTxDelta(tx);
         }
       }
       running += dayNet;
@@ -66,7 +75,7 @@ function buildTrajectorySeries(transactions: Transaction[], period: PeriodType):
     const month = today.getMonth();
     const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
 
-    let running = 0;
+    let running = openingBalanceTotal;
     const buckets = [
       { name: 'Days 1–7', min: 1, max: 7, net: 0 },
       { name: 'Days 8–14', min: 8, max: 14, net: 0 },
@@ -75,7 +84,7 @@ function buildTrajectorySeries(transactions: Transaction[], period: PeriodType):
     ];
 
     for (const tx of sorted) {
-      const delta = tx.type === 'income' ? tx.amount : -tx.amount;
+      const delta = getTxDelta(tx);
       if (tx.date < `${monthPrefix}-01`) {
         running += delta;
       } else if (tx.date.startsWith(monthPrefix)) {
@@ -94,11 +103,11 @@ function buildTrajectorySeries(transactions: Transaction[], period: PeriodType):
   // Yearly: aggregate by month across current year
   const currentYear = String(today.getFullYear());
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  let running = 0;
+  let running = openingBalanceTotal;
   const monthNets = new Array(12).fill(0);
 
   for (const tx of sorted) {
-    const delta = tx.type === 'income' ? tx.amount : -tx.amount;
+    const delta = getTxDelta(tx);
     if (tx.date < `${currentYear}-01-01`) {
       running += delta;
     } else if (tx.date.startsWith(currentYear)) {
@@ -116,7 +125,7 @@ function buildTrajectorySeries(transactions: Transaction[], period: PeriodType):
 }
 
 export const BalanceTrajectoryCard = memo(function BalanceTrajectoryCard() {
-  const { transactions, netBalance, currency, totalIncome, totalExpense, isPrivacyMode } = useFinance();
+  const { transactions, accounts, netBalance, currency, totalIncome, totalExpense, isPrivacyMode } = useFinance();
   const { showToast } = useToast();
   const [period, setPeriod] = useState<PeriodType>('Monthly');
   const [viewMode, setViewMode] = useState<'chart' | 'table'>('chart');
@@ -142,9 +151,14 @@ export const BalanceTrajectoryCard = memo(function BalanceTrajectoryCard() {
       ? Math.max(0, Math.round(((totalIncome - totalExpense) / totalIncome) * 100))
       : 0;
 
+  const openingBalanceTotal = useMemo(
+    () => accounts.reduce((sum, a) => sum + a.openingBalance, 0),
+    [accounts]
+  );
+
   const currentData = useMemo(
-    () => buildTrajectorySeries(transactions, period),
-    [transactions, period]
+    () => buildTrajectorySeries(transactions, period, openingBalanceTotal),
+    [transactions, period, openingBalanceTotal]
   );
 
   const maskOrFormat = (val: number, decimals = 0) => {
@@ -310,7 +324,7 @@ export const BalanceTrajectoryCard = memo(function BalanceTrajectoryCard() {
                   dataKey="name"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  tick={{ fontSize: 10, fill: 'rgb(var(--muted-foreground))' }}
                 />
                 <Tooltip
                   content={({ active, payload }) => {

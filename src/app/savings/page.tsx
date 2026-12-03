@@ -18,6 +18,8 @@ import {
   Calendar,
 } from 'lucide-react';
 
+const DEPOSIT_PRESETS = [500, 1000, 5000];
+
 export default function SavingsPage() {
   const {
     savingsGoals,
@@ -54,7 +56,7 @@ export default function SavingsPage() {
   const handleAdjust = (goalId: string, sign: 1 | -1) => {
     const raw = amounts[goalId] || '';
     const parsed = parseFloat(raw);
-    if (Number.isNaN(parsed) || parsed <= 0) return;
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
     contributeToSavingsGoal(goalId, sign * parsed);
     setAmounts((prev) => ({ ...prev, [goalId]: '' }));
   };
@@ -66,7 +68,7 @@ export default function SavingsPage() {
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
             Savings Goals
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
             Track emergency funds, major purchases, and personal milestones stored locally on your device.
           </p>
         </div>
@@ -77,7 +79,7 @@ export default function SavingsPage() {
             setEditingGoal(null);
             setIsModalOpen(true);
           }}
-          className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#315446] hover:bg-[#264338] text-white font-bold text-sm shadow-md transition-all active:scale-95 touch-target focus-visible:ring-2 focus-visible:ring-primary"
+          className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#315446] hover:bg-[#264338] text-white font-bold text-sm shadow-md transition-all active:scale-95 touch-target focus-visible:ring-2 focus-visible:ring-primary self-start sm:self-auto"
         >
           <PlusCircle className="w-5 h-5" aria-hidden="true" />
           <span>New Savings Goal</span>
@@ -119,14 +121,14 @@ export default function SavingsPage() {
           </p>
           <div
             role="progressbar"
-            aria-valuenow={overallPct}
+            aria-valuenow={Math.min(Math.max(overallPct, 0), 100)}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuetext={`${overallPct}% of combined savings goals achieved`}
             className="w-full h-2 rounded-full bg-secondary mt-2 overflow-hidden"
           >
             <div
-              className="h-full rounded-full bg-[#315446] transition-all duration-300"
+              className="h-full rounded-full bg-primary transition-all duration-300"
               style={{ width: `${Math.min(Math.max(overallPct, 0), 100)}%` }}
             />
           </div>
@@ -164,6 +166,9 @@ export default function SavingsPage() {
             const isComplete = goal.currentAmount >= goal.targetAmount;
             const color = goal.color || '#315446';
             const linkedAccount = accounts.find((a) => a.id === goal.accountId);
+            const rawVal = amounts[goal.id] || '';
+            const parsedVal = parseFloat(rawVal);
+            const hasValidCustomAmount = Number.isFinite(parsedVal) && parsedVal > 0;
 
             return (
               <article
@@ -172,19 +177,25 @@ export default function SavingsPage() {
                 className="p-6 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex flex-col justify-between gap-4"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
                     <div
                       className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
                       style={{ backgroundColor: `${color}22` }}
                     >
                       <CategoryIcon name={goal.icon || 'PiggyBank'} color={color} className="w-5 h-5" />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <h2 id={`goal-heading-${goal.id}`} className="text-base font-bold text-foreground truncate">
                         {goal.name}
                       </h2>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
-                        {linkedAccount && <span>{linkedAccount.name}</span>}
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap mt-0.5">
+                        {isComplete && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8F5EC] text-[#247040] dark:bg-[#1C3325] dark:text-[#7DE0A2]">
+                            <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                            <span>Funded</span>
+                          </span>
+                        )}
+                        {linkedAccount && <span className="truncate">{linkedAccount.name}</span>}
                         {goal.targetDate && (
                           <span className="inline-flex items-center gap-1">
                             <Calendar className="w-3 h-3" aria-hidden="true" />
@@ -196,12 +207,6 @@ export default function SavingsPage() {
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
-                    {isComplete && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#E8F5EC] text-[#247040] dark:bg-[#1C3325] dark:text-[#7DE0A2] mr-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Funded</span>
-                      </span>
-                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -216,7 +221,7 @@ export default function SavingsPage() {
                     <button
                       type="button"
                       onClick={() => handleDelete(goal)}
-                      className="p-2 rounded-xl text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 touch-target flex items-center justify-center"
+                      className="p-2 rounded-xl text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 touch-target flex items-center justify-center"
                       aria-label={`Delete ${goal.name}`}
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
@@ -237,7 +242,7 @@ export default function SavingsPage() {
 
                   <div
                     role="progressbar"
-                    aria-valuenow={pct}
+                    aria-valuenow={barWidth}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuetext={`${pct}% of ${goal.name} saved`}
@@ -256,40 +261,65 @@ export default function SavingsPage() {
                   </p>
                 </div>
 
-                {/* Quick Deposit / Withdraw */}
-                <div className="flex items-center gap-2 pt-3 border-t border-border">
-                  <label htmlFor={`adjust-${goal.id}`} className="sr-only">
-                    Deposit or withdraw amount for {goal.name}
-                  </label>
-                  <input
-                    id={`adjust-${goal.id}`}
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    inputMode="decimal"
-                    placeholder={`Amount (${currency.symbol})`}
-                    value={amounts[goal.id] || ''}
-                    onChange={(e) => setAmounts((prev) => ({ ...prev, [goal.id]: e.target.value }))}
-                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-background border border-input text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target tabular-nums"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleAdjust(goal.id, 1)}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-sm touch-target"
-                    aria-label={`Deposit to ${goal.name}`}
-                  >
-                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Deposit</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAdjust(goal.id, -1)}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold touch-target"
-                    aria-label={`Withdraw from ${goal.name}`}
-                  >
-                    <Minus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Withdraw</span>
-                  </button>
+                {/* 2-Row Quick Deposit Footer: 1-Tap Presets + Custom Input */}
+                <div className="space-y-2.5 pt-3 border-t border-border">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-semibold text-muted-foreground mr-1">
+                      Quick add:
+                    </span>
+                    {DEPOSIT_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => contributeToSavingsGoal(goal.id, preset)}
+                        aria-label={`Quick deposit ${preset} to ${goal.name}`}
+                        className="px-2.5 py-1.5 rounded-xl bg-secondary hover:bg-primary/10 hover:text-primary dark:hover:text-accent-foreground text-xs font-bold text-foreground transition-colors tabular-nums"
+                      >
+                        +{currency.symbol}{preset.toLocaleString()}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <label htmlFor={`adjust-${goal.id}`} className="sr-only">
+                      Deposit or withdraw amount for {goal.name}
+                    </label>
+                    <input
+                      id={`adjust-${goal.id}`}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder={`Custom amount (${currency.symbol})`}
+                      value={rawVal}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val !== '' && !/^\d*\.?\d*$/.test(val)) return;
+                        setAmounts((prev) => ({ ...prev, [goal.id]: val }));
+                      }}
+                      className="flex-1 min-w-[120px] px-3 py-2 rounded-xl bg-background border border-input text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target tabular-nums"
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleAdjust(goal.id, 1)}
+                        disabled={!hasValidCustomAmount}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-sm touch-target disabled:opacity-45"
+                        aria-label={`Deposit to ${goal.name}`}
+                      >
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Deposit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAdjust(goal.id, -1)}
+                        disabled={!hasValidCustomAmount || goal.currentAmount <= 0}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold touch-target disabled:opacity-45"
+                        aria-label={`Withdraw from ${goal.name}`}
+                      >
+                        <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Withdraw</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </article>
             );

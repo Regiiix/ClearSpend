@@ -7,6 +7,7 @@ import {
   Pie,
   Cell,
   Tooltip,
+  ResponsiveContainer,
 } from 'recharts';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
@@ -16,7 +17,7 @@ import { BarChart3, Table2, PieChart as PieIcon } from 'lucide-react';
 
 export const SpendingChart = memo(function SpendingChart() {
   const router = useRouter();
-  const { spendingByCategory, currency, totalExpense, setSearchQuery, isPrivacyMode, customCategories } = useFinance();
+  const { spendingByCategory, currency, totalExpense, isPrivacyMode, customCategories } = useFinance();
   const { showToast } = useToast();
   const [viewMode, setViewMode] = useState<'chart' | 'table'>('chart');
   const [isMounted, setIsMounted] = useState(false);
@@ -27,14 +28,13 @@ export const SpendingChart = memo(function SpendingChart() {
   }, []);
 
   const handleCategoryClick = (categoryName: string) => {
-    setSearchQuery(categoryName);
     showToast({
       title: 'Category Filter Applied',
-      description: `Viewing ledger records for "${categoryName}".`,
+      description: `Viewing "${categoryName}" expenses in ledger.`,
       type: 'info',
       duration: 3000,
     });
-    router.push('/transactions');
+    router.push(`/transactions?category=${encodeURIComponent(categoryName)}&type=expense`);
   };
 
   const hasData = spendingByCategory.length > 0 && totalExpense > 0;
@@ -143,7 +143,7 @@ export const SpendingChart = memo(function SpendingChart() {
               }`}
             >
               <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Data Table</span>
+              <span>Table</span>
             </button>
           </div>
         </div>
@@ -156,7 +156,7 @@ export const SpendingChart = memo(function SpendingChart() {
 
       {/* Content Area */}
       {!hasData ? (
-        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-muted-foreground min-h-[280px]">
+        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-muted-foreground min-h-[240px]">
           <div className="w-14 h-14 rounded-2xl bg-secondary flex items-center justify-center text-muted-foreground/60 mb-3">
             <BarChart3 className="w-7 h-7 stroke-1.5" aria-hidden="true" />
           </div>
@@ -169,56 +169,62 @@ export const SpendingChart = memo(function SpendingChart() {
         /* Visual Recharts Donut + Side Breakdown */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           {/* Left Column: Donut Chart with Center Callout Metric */}
-          <div className="lg:col-span-5 flex flex-col items-center justify-center relative min-h-[280px]">
-            <div className="w-[280px] h-[280px] relative flex items-center justify-center">
+          <div className="lg:col-span-5 flex flex-col items-center justify-center relative min-h-[240px]">
+            <div className="w-full max-w-[260px] h-[240px] mx-auto relative flex items-center justify-center">
               {isMounted ? (
-                <PieChart width={280} height={280}>
-                  <Pie
-                    data={spendingByCategory}
-                    dataKey="amount"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={72}
-                    outerRadius={108}
-                    paddingAngle={3}
-                    cornerRadius={6}
-                    isAnimationActive={false}
-                    onMouseEnter={(_, index) => setActiveCategoryIndex(index)}
-                    onMouseLeave={() => setActiveCategoryIndex(null)}
-                  >
-                    {spendingByCategory.map((entry, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={entry.color}
-                        stroke="var(--card)"
-                        strokeWidth={2}
-                        className="transition-opacity duration-150 cursor-pointer"
-                        style={{
-                          opacity:
-                            activeCategoryIndex === null || activeCategoryIndex === index
-                              ? 1
-                              : 0.45,
-                        }}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomTooltip />} />
-                </PieChart>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={spendingByCategory}
+                      dataKey="amount"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={68}
+                      outerRadius={102}
+                      paddingAngle={3}
+                      cornerRadius={6}
+                      isAnimationActive={false}
+                      onClick={(data) => {
+                        if (data?.name) handleCategoryClick(String(data.name));
+                      }}
+                      onMouseEnter={(_, index) => setActiveCategoryIndex(index)}
+                      onMouseLeave={() => setActiveCategoryIndex(null)}
+                    >
+                      {spendingByCategory.map((entry, index) => (
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={entry.color}
+                          stroke="rgb(var(--card))"
+                          strokeWidth={2}
+                          className="transition-opacity duration-150 cursor-pointer"
+                          onClick={() => handleCategoryClick(entry.name)}
+                          style={{
+                            opacity:
+                              activeCategoryIndex === null || activeCategoryIndex === index
+                                ? 1
+                                : 0.45,
+                          }}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<CustomTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
               ) : (
-                <div className="w-52 h-52 rounded-full border-12 border-[#3D6657]/30 border-t-[#3D6657] animate-spin" />
+                <div className="w-48 h-48 rounded-full border-12 border-[#3D6657]/30 border-t-[#3D6657] animate-spin" />
               )}
 
               {/* Floating Center Badge inside Donut Hole */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none">
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none px-4">
                 <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                   Total Spent
                 </span>
-                <span className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight mt-0.5 tabular-nums">
+                <span className="text-lg sm:text-xl font-extrabold text-foreground tracking-tight mt-0.5 tabular-nums max-w-[130px] truncate">
                   {maskOrFormat(totalExpense, 0)}
                 </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-950/90 px-2.5 py-0.5 rounded-full mt-1.5 shadow-sm tabular-nums">
-                  {spendingByCategory.length} Categories
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-950/90 px-2.5 py-0.5 rounded-full mt-1 shadow-sm tabular-nums">
+                  {spendingByCategory.length} {spendingByCategory.length === 1 ? 'Category' : 'Categories'}
                 </span>
               </div>
             </div>
@@ -315,22 +321,27 @@ export const SpendingChart = memo(function SpendingChart() {
                 return (
                   <tr
                     key={row.name}
-                    onClick={() => handleCategoryClick(row.name)}
-                    className="hover:bg-secondary/60 cursor-pointer transition-colors"
-                    title={`Click to view ${row.name} records in ledger`}
+                    className="hover:bg-secondary/60 transition-colors"
                   >
-                    <td className="py-3 px-4 font-semibold flex items-center gap-2.5 text-foreground">
-                      <span
-                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-sm"
-                        style={{ backgroundColor: `${row.color}25` }}
+                    <td className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() => handleCategoryClick(row.name)}
+                        className="flex items-center gap-2.5 font-semibold text-foreground hover:text-primary text-left w-full focus-visible:outline-none focus-visible:underline"
+                        title={`View ${row.name} records in ledger`}
                       >
-                        <CategoryIcon
-                          name={catDef?.icon || 'CircleEllipsis'}
-                          color={row.color}
-                          className="w-4 h-4"
-                        />
-                      </span>
-                      <span>{row.name}</span>
+                        <span
+                          className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-sm"
+                          style={{ backgroundColor: `${row.color}25` }}
+                        >
+                          <CategoryIcon
+                            name={catDef?.icon || 'CircleEllipsis'}
+                            color={row.color}
+                            className="w-4 h-4"
+                          />
+                        </span>
+                        <span>{row.name}</span>
+                      </button>
                     </td>
                     <td className="py-3 px-3 text-right text-xs text-muted-foreground font-medium tabular-nums">
                       {row.count} record{row.count > 1 ? 's' : ''}

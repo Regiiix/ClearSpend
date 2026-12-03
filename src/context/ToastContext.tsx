@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { ToastItem } from '@/lib/types';
 import { CheckCircle2, AlertCircle, Info, X, Undo2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -15,6 +15,28 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = containerRef.current as (HTMLDivElement & {
+      showPopover?: () => void;
+      hidePopover?: () => void;
+    }) | null;
+    if (!el || typeof el.showPopover !== 'function') return;
+
+    try {
+      if (toasts.length > 0) {
+        if (el.matches?.(':popover-open')) {
+          el.hidePopover?.();
+        }
+        el.showPopover();
+      } else if (el.matches?.(':popover-open')) {
+        el.hidePopover?.();
+      }
+    } catch {
+      // Ignore environments without Popover API support
+    }
+  }, [toasts]);
 
   const removeToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -47,11 +69,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ toasts, showToast, removeToast }}>
       {children}
-      {/* Toast Render Area - High Visibility Top-Right Anchor */}
+      {/* Toast Render Area - Top Layer safe & mobile-bounded */}
       <div
+        ref={containerRef}
+        popover="manual"
         aria-live="polite"
         aria-atomic="true"
-        className="fixed top-5 right-4 sm:top-6 sm:right-6 z-[100] flex flex-col gap-2.5 max-w-md w-full pointer-events-none"
+        className="toast-popover fixed top-4 left-4 right-4 sm:top-6 sm:left-auto sm:right-6 sm:w-full sm:max-w-md z-[120] flex flex-col gap-2.5 pointer-events-none"
       >
         {toasts.map((toast) => (
           <div

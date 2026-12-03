@@ -53,16 +53,16 @@ export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarP
       className="p-5 sm:p-6 rounded-3xl bg-card border border-black/5 dark:border-white/5 shadow-soft-card flex flex-col gap-4 hover:border-black/10 transition-all"
     >
       {/* Category header & actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <div
             className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
             style={{ backgroundColor: `${cat.color}20` }}
           >
             <CategoryIcon name={cat.icon} color={cat.color} className="w-5 h-5" />
           </div>
-          <div>
-            <h3 id={`budget-goal-${goal.id}`} className="font-bold text-sm text-foreground">
+          <div className="min-w-0">
+            <h3 id={`budget-goal-${goal.id}`} className="font-bold text-sm text-foreground truncate">
               {goal.category}
             </h3>
             <p className="text-xs text-muted-foreground tabular-nums">
@@ -72,10 +72,10 @@ export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarP
         </div>
 
         {/* Status Tag (Color-Blind Friendly Text + Icon) & Quick Actions */}
-        <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
+        <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0">
           <span
             className={cn(
-              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border tabular-nums',
+              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border tabular-nums whitespace-nowrap',
               badgeStyle
             )}
           >
@@ -111,7 +111,7 @@ export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarP
       <div>
         <div
           role="progressbar"
-          aria-valuenow={percentage}
+          aria-valuenow={barWidth}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuetext={`${percentage}% of ${goal.category} budget spent`}
@@ -131,11 +131,11 @@ export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarP
           <span>
             {isOver ? (
               <span className="text-[#B83838] dark:text-[#F3989B] font-bold">
-                Over by {maskOrFormat(Math.abs(remaining))}
+                {maskOrFormat(Math.abs(remaining))} over limit
               </span>
             ) : (
               <span>
-                Remaining: <strong className="text-foreground">{maskOrFormat(remaining)}</strong>
+                <strong className="text-foreground">{maskOrFormat(remaining)}</strong> left
               </span>
             )}
           </span>

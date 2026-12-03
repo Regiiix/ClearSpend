@@ -23,6 +23,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const shortcutsDialogRef = useRef<HTMLDialogElement>(null);
+  const appContentRef = useRef<HTMLDivElement>(null);
 
   const [unlockPinInput, setUnlockPinInput] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
@@ -38,13 +39,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [isShortcutsOpen]);
 
+  const isLocked = Boolean(isAppLocked && securityPin);
+
   useEffect(() => {
-    if (isAppLocked) {
+    if (isLocked) {
+      setIsShortcutsOpen(false);
       setUnlockPinInput('');
       setUnlockError(null);
       setTimeout(() => unlockInputRef.current?.focus(), 50);
     }
-  }, [isAppLocked]);
+    const el = appContentRef.current as (HTMLDivElement & { inert?: boolean }) | null;
+    if (el) {
+      el.inert = isLocked;
+    }
+  }, [isLocked]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -114,21 +122,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to main content
       </a>
 
-      <Sidebar />
+      <div
+        ref={appContentRef}
+        aria-hidden={isLocked || undefined}
+        className="flex flex-1 min-w-0"
+      >
+        <Sidebar />
 
-      <div className="flex-1 flex flex-col min-w-0 px-4 sm:px-6 md:px-8 py-4 sm:py-6 max-w-7xl mx-auto w-full">
-        <TopHeader />
+        <div className="flex-1 flex flex-col min-w-0 px-4 sm:px-6 md:px-8 py-4 sm:py-6 max-w-7xl mx-auto w-full">
+          <TopHeader />
 
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className="flex-1 pb-24 md:pb-8 focus:outline-none"
-        >
-          {children}
-        </main>
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="flex-1 pb-24 md:pb-8 focus:outline-none"
+          >
+            {children}
+          </main>
+        </div>
+
+        <BottomNav />
       </div>
-
-      <BottomNav />
 
       <TransactionModal />
       <AddCardModal />

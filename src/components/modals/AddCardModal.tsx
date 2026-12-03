@@ -17,12 +17,19 @@ const PREVIEW_GRADIENTS: Record<NonNullable<WalletCard['colorScheme']>, string> 
 const SCHEME_OPTIONS: { id: NonNullable<WalletCard['colorScheme']>; label: string; swatch: string }[] = [
   { id: 'sage', label: 'Sage', swatch: 'bg-[#315446]' },
   { id: 'emerald', label: 'Emerald', swatch: 'bg-[#247040]' },
-  { id: 'dark', label: 'Charcoal', swatch: 'bg-[#1B2321]' },
+  { id: 'dark', label: 'Charcoal', swatch: 'bg-[#1B2321] ring-1 ring-border' },
   { id: 'amber', label: 'Amber', swatch: 'bg-[#997637]' },
 ];
 
 export function AddCardModal() {
-  const { isAddCardModalOpen, openAddCardModal, closeAddCardModal, addCard, userProfile } = useFinance();
+  const {
+    isAddCardModalOpen,
+    openAddCardModal,
+    closeAddCardModal,
+    addCard,
+    userProfile,
+    isAppLocked,
+  } = useFinance();
   const { showToast } = useToast();
 
   const [cardName, setCardName] = useState('');
@@ -40,10 +47,18 @@ export function AddCardModal() {
   const nameInputRef = useRef<HTMLInputElement>(null);
   const numberInputRef = useRef<HTMLInputElement>(null);
   const expiryInputRef = useRef<HTMLInputElement>(null);
+  const mouseDownOnBackdropRef = useRef(false);
+
+  const handleClose = () => {
+    if (typeof window !== 'undefined' && window.location.hash === '#add-card') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    closeAddCardModal();
+  };
 
   useEffect(() => {
-    if (isAddCardModalOpen) {
-      setCardName(userProfile.name ? userProfile.name.toUpperCase() : 'JEFFREY MONGAYA');
+    if (isAddCardModalOpen && !isAppLocked) {
+      setCardName(userProfile.name ? userProfile.name.toUpperCase() : 'CARDHOLDER');
       setCardNumber('');
       setCardType('Master Card');
       setExpiryDate('08/29');
@@ -60,20 +75,20 @@ export function AddCardModal() {
     } else if (dialogRef.current?.open) {
       dialogRef.current.close();
     }
-  }, [isAddCardModalOpen, userProfile.name]);
+  }, [isAddCardModalOpen, isAppLocked, userProfile.name]);
 
   useEffect(() => {
     const handleHash = () => {
-      if (typeof window !== 'undefined' && window.location.hash === '#add-card') {
+      if (typeof window !== 'undefined' && window.location.hash === '#add-card' && !isAppLocked) {
         openAddCardModal();
       }
     };
     handleHash();
     window.addEventListener('hashchange', handleHash);
     return () => window.removeEventListener('hashchange', handleHash);
-  }, [openAddCardModal]);
+  }, [openAddCardModal, isAppLocked]);
 
-  if (!isAddCardModalOpen) return null;
+  if (!isAddCardModalOpen || isAppLocked) return null;
 
   const validateExpiry = (val: string): boolean => {
     if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(val.trim())) {
@@ -183,7 +198,7 @@ export function AddCardModal() {
       });
     }
 
-    closeAddCardModal();
+    handleClose();
   };
 
   const isOffensive = isOffensiveTerm(cardName);
@@ -198,17 +213,21 @@ export function AddCardModal() {
       ref={dialogRef}
       onCancel={(e) => {
         e.preventDefault();
-        closeAddCardModal();
+        handleClose();
+      }}
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === dialogRef.current;
       }}
       onClick={(e) => {
-        if (e.target === dialogRef.current) closeAddCardModal();
+        if (mouseDownOnBackdropRef.current && e.target === dialogRef.current) handleClose();
+        mouseDownOnBackdropRef.current = false;
       }}
       aria-labelledby="add-card-modal-title"
       className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-md p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
       <div className="relative w-full bg-card text-card-foreground rounded-t-3xl sm:rounded-3xl border border-black/10 dark:border-white/10 shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between p-5 sm:p-6 pb-4 border-b border-border/50">
+        <div className="shrink-0 flex items-center justify-between p-5 sm:p-6 pb-4 border-b border-border/50">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#315446]/10 text-[#315446] dark:text-[#7A9A8B] flex items-center justify-center">
               <CreditCard className="w-5 h-5" aria-hidden="true" />
@@ -225,7 +244,7 @@ export function AddCardModal() {
 
           <button
             type="button"
-            onClick={closeAddCardModal}
+            onClick={handleClose}
             className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer touch-target flex items-center justify-center"
             aria-label="Close dialog"
           >
@@ -310,7 +329,7 @@ export function AddCardModal() {
                 />
               </div>
               {numberError && (
-                <p id="card-number-error" role="alert" className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-600 font-semibold animate-in fade-in">
+                <p id="card-number-error" role="alert" className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400 font-semibold animate-in fade-in">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>{numberError}</span>
                 </p>
@@ -346,7 +365,7 @@ export function AddCardModal() {
                   />
                 </div>
                 {nameError && (
-                  <p id="card-name-error" role="alert" className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-600 font-semibold animate-in fade-in">
+                  <p id="card-name-error" role="alert" className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400 font-semibold animate-in fade-in">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>{nameError}</span>
                   </p>
@@ -381,7 +400,7 @@ export function AddCardModal() {
                   />
                 </div>
                 {expiryError && (
-                  <p id="card-expiry-error" role="alert" className="mt-1.5 text-xs text-rose-600 font-semibold">
+                  <p id="card-expiry-error" role="alert" className="mt-1.5 text-xs text-rose-600 dark:text-rose-400 font-semibold">
                     {expiryError}
                   </p>
                 )}
@@ -422,7 +441,7 @@ export function AddCardModal() {
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-border/50">
               <button
                 type="button"
-                onClick={closeAddCardModal}
+                onClick={handleClose}
                 className="px-4 py-2.5 rounded-xl text-xs font-bold text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer touch-target"
               >
                 Cancel

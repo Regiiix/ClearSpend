@@ -28,6 +28,7 @@ export function SecurityModal() {
     updateSecurityPin,
     requirePinOnLaunch,
     setRequirePinOnLaunch,
+    isAppLocked,
     lockApp,
     resetSessionState,
   } = useFinance();
@@ -43,20 +44,32 @@ export function SecurityModal() {
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const newPinRef = useRef<HTMLInputElement>(null);
+  const mouseDownOnBackdropRef = useRef(false);
+
+  const clearSecurityHash = () => {
+    if (typeof window !== 'undefined' && window.location.hash === '#security') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  };
+
+  const handleClose = () => {
+    clearSecurityHash();
+    closeSecurityModal();
+  };
 
   useEffect(() => {
     const handleHash = () => {
-      if (typeof window !== 'undefined' && window.location.hash === '#security') {
+      if (typeof window !== 'undefined' && window.location.hash === '#security' && !isAppLocked) {
         openSecurityModal();
       }
     };
     handleHash();
     window.addEventListener('hashchange', handleHash);
     return () => window.removeEventListener('hashchange', handleHash);
-  }, [openSecurityModal]);
+  }, [openSecurityModal, isAppLocked]);
 
   useEffect(() => {
-    if (isSecurityModalOpen) {
+    if (isSecurityModalOpen && !isAppLocked) {
       setNewPin('');
       setConfirmPin('');
       setPinError(null);
@@ -70,9 +83,9 @@ export function SecurityModal() {
     } else if (dialogRef.current?.open) {
       dialogRef.current.close();
     }
-  }, [isSecurityModalOpen]);
+  }, [isSecurityModalOpen, isAppLocked]);
 
-  if (!isSecurityModalOpen) return null;
+  if (!isSecurityModalOpen || isAppLocked) return null;
 
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -165,17 +178,21 @@ export function SecurityModal() {
       ref={dialogRef}
       onCancel={(e) => {
         e.preventDefault();
-        closeSecurityModal();
+        handleClose();
+      }}
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === dialogRef.current;
       }}
       onClick={(e) => {
-        if (e.target === dialogRef.current) closeSecurityModal();
+        if (mouseDownOnBackdropRef.current && e.target === dialogRef.current) handleClose();
+        mouseDownOnBackdropRef.current = false;
       }}
       aria-labelledby="security-modal-title"
       className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-lg p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
       <div className="relative w-full rounded-t-3xl sm:rounded-3xl bg-card text-card-foreground border border-black/10 dark:border-white/10 shadow-2xl p-6 sm:p-7 max-h-[90vh] overflow-y-auto space-y-6">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-border">
+        <div className="shrink-0 flex items-start justify-between gap-4 pb-4 border-b border-border">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#315446]/10 text-[#315446] dark:text-[#7A9A8B] flex items-center justify-center shrink-0 shadow-sm">
               <ShieldCheck className="w-5 h-5 stroke-[2.5]" aria-hidden="true" />
@@ -192,7 +209,7 @@ export function SecurityModal() {
 
           <button
             type="button"
-            onClick={closeSecurityModal}
+            onClick={handleClose}
             className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors touch-target flex items-center justify-center"
             aria-label="Close security settings modal"
           >
@@ -235,16 +252,20 @@ export function SecurityModal() {
             role="switch"
             aria-checked={isPrivacyMode}
             aria-label="Toggle Privacy Shield"
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              isPrivacyMode ? 'bg-[#315446]' : 'bg-muted-foreground/30'
-            }`}
+            className="touch-target flex items-center justify-center shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <span
-              aria-hidden="true"
-              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                isPrivacyMode ? 'translate-x-5' : 'translate-x-0'
+              className={`relative inline-flex h-6 w-11 items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                isPrivacyMode ? 'bg-[#315446]' : 'bg-muted-foreground/30'
               }`}
-            />
+            >
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                  isPrivacyMode ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </span>
           </button>
         </div>
 
@@ -263,7 +284,7 @@ export function SecurityModal() {
             )}
           </div>
 
-          <form onSubmit={handlePinSubmit} className="space-y-3">
+          <form noValidate onSubmit={handlePinSubmit} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="new-pin" className="block text-xs font-semibold text-foreground mb-1">
@@ -282,6 +303,8 @@ export function SecurityModal() {
                     setNewPin(clean);
                     if (hasAttemptedSubmit) setPinError(null);
                   }}
+                  aria-invalid={Boolean(pinError)}
+                  aria-describedby={pinError ? 'security-pin-error' : undefined}
                   className={`w-full px-3.5 py-2.5 rounded-xl bg-background border text-sm font-mono tracking-widest text-center text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 touch-target ${
                     pinError ? 'border-rose-500 focus:ring-rose-500' : 'border-border focus:ring-primary'
                   }`}
@@ -304,6 +327,8 @@ export function SecurityModal() {
                     setConfirmPin(clean);
                     if (hasAttemptedSubmit) setPinError(null);
                   }}
+                  aria-invalid={Boolean(pinError)}
+                  aria-describedby={pinError ? 'security-pin-error' : undefined}
                   className={`w-full px-3.5 py-2.5 rounded-xl bg-background border text-sm font-mono tracking-widest text-center text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-2 touch-target ${
                     pinError ? 'border-rose-500 focus:ring-rose-500' : 'border-border focus:ring-primary'
                   }`}
@@ -313,6 +338,7 @@ export function SecurityModal() {
 
             {pinError && (
               <div
+                id="security-pin-error"
                 role="alert"
                 className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-medium"
               >
@@ -334,27 +360,31 @@ export function SecurityModal() {
             {securityPin && (
               <div className="p-3 rounded-xl bg-secondary/40 border border-border/60 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold text-foreground">Require PIN on app reload</p>
+                  <p className="text-xs font-bold text-foreground">Lock new tabs &amp; sessions</p>
                   <p className="text-[11px] text-muted-foreground">
-                    Automatically lock ClearSpend whenever a new browser tab or session opens.
+                    Automatically require your PIN whenever you open ClearSpend in a new browser tab or session.
                   </p>
                 </div>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={requirePinOnLaunch}
-                  aria-label="Require PIN on app reload"
+                  aria-label="Lock new tabs and sessions"
                   onClick={() => setRequirePinOnLaunch(!requirePinOnLaunch)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                    requirePinOnLaunch ? 'bg-[#315446]' : 'bg-muted-foreground/30'
-                  }`}
+                  className="touch-target flex items-center justify-center shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <span
-                    aria-hidden="true"
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                      requirePinOnLaunch ? 'translate-x-5' : 'translate-x-0'
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                      requirePinOnLaunch ? 'bg-[#315446]' : 'bg-muted-foreground/30'
                     }`}
-                  />
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                        requirePinOnLaunch ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </span>
                 </button>
               </div>
             )}
@@ -366,7 +396,7 @@ export function SecurityModal() {
                     <button
                       type="button"
                       onClick={handleRemovePin}
-                      className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors touch-target"
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors touch-target"
                     >
                       Remove PIN
                     </button>

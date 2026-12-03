@@ -180,6 +180,9 @@ describe('System-wide Confirmations and Notifications Integration Tests', () => 
       </TestWrapper>
     );
 
+    // Switch to Backup & Data tab
+    fireEvent.click(screen.getByRole('tab', { name: /backup & data/i }));
+
     // Click "Reload Sample Data"
     const reloadBtn = screen.getByRole('button', { name: /reload sample data \(php\)/i });
     fireEvent.click(reloadBtn);

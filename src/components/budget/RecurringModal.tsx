@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import React, { useEffect, useRef, useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
 import { RecurringRule } from '@/lib/types';
+import { getLocalTodayISO } from '@/lib/utils';
 import { Repeat, X, Check } from 'lucide-react';
 
 const recurringSchema = z.object({
@@ -16,7 +17,7 @@ const recurringSchema = z.object({
     .number({ invalid_type_error: 'Enter a valid amount' })
     .positive('Amount must be greater than zero')
     .max(999999999),
-  category: z.string().min(1),
+  category: z.string().min(1, 'Please select a category'),
   accountId: z.string().optional(),
   frequency: z.enum(['weekly', 'biweekly', 'monthly']),
   nextDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date (YYYY-MM-DD)'),
@@ -32,18 +33,19 @@ interface RecurringModalProps {
 }
 
 export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalProps) {
-  const { addRecurringRule, updateRecurringRule, allCategories, accounts, currency } = useFinance();
+  const { addRecurringRule, updateRecurringRule, allCategories, accounts, currency, isAppLocked } =
+    useFinance();
   const { showToast } = useToast();
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
+  const mouseDownOnBackdropRef = useRef(false);
 
-  const getTodayISO = () => new Date().toISOString().split('T')[0];
+  const [amountText, setAmountText] = useState('');
 
   const {
     register,
     handleSubmit,
-    control,
     watch,
     setValue,
     reset,
@@ -57,10 +59,12 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
       category: 'Utilities & Bills',
       accountId: accounts[0]?.id || '',
       frequency: 'monthly',
-      nextDueDate: getTodayISO(),
+      nextDueDate: getLocalTodayISO(),
       note: '',
     },
   });
+
+  const { ref: titleRegisterRef, ...titleReg } = register('title');
 
   const selectedType = watch('type');
   const selectedCategory = watch('category');
@@ -69,8 +73,9 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
   );
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !isAppLocked) {
       if (editingRule) {
+        setAmountText(String(editingRule.amount));
         reset({
           title: editingRule.title,
           type: editingRule.type,
@@ -82,6 +87,7 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
           note: editingRule.note || '',
         });
       } else {
+        setAmountText('');
         reset({
           title: '',
           type: 'expense',
@@ -89,7 +95,7 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
           category: 'Utilities & Bills',
           accountId: accounts[0]?.id || '',
           frequency: 'monthly',
-          nextDueDate: getTodayISO(),
+          nextDueDate: getLocalTodayISO(),
           note: '',
         });
       }
@@ -100,9 +106,9 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
     } else if (dialogRef.current?.open) {
       dialogRef.current.close();
     }
-  }, [isOpen, editingRule, accounts, reset]);
+  }, [isOpen, isAppLocked, editingRule, accounts, reset]);
 
-  if (!isOpen) return null;
+  if (!isOpen || isAppLocked) return null;
 
   const handleTypeChange = (newType: 'expense' | 'income') => {
     setValue('type', newType);
@@ -122,7 +128,7 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
       frequency: data.frequency,
       nextDueDate: data.nextDueDate,
       note: data.note?.trim() || undefined,
-      active: true,
+      active: editingRule ? editingRule.active : true,
     };
 
     if (editingRule) {
@@ -136,10 +142,15 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
   const onInvalid = () => {
     showToast({
       title: 'Validation Error',
-      description: 'Please fill out title, positive amount, and next due date.',
+      description: 'Please fill out title, positive amount, category, and next due date.',
       type: 'error',
     });
   };
+
+  const missingCategory =
+    editingRule && !availableCategories.some((c) => c.name === editingRule.category);
+  const missingAccount =
+    editingRule?.accountId && !accounts.some((a) => a.id === editingRule.accountId);
 
   return (
     <dialog
@@ -148,14 +159,18 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
         e.preventDefault();
         onClose();
       }}
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === dialogRef.current;
+      }}
       onClick={(e) => {
-        if (e.target === dialogRef.current) onClose();
+        if (mouseDownOnBackdropRef.current && e.target === dialogRef.current) onClose();
+        mouseDownOnBackdropRef.current = false;
       }}
       aria-labelledby="recurring-modal-title"
       className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-md p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
       <div className="w-full bg-card text-card-foreground border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-secondary/30">
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-border bg-secondary/30">
           <div className="flex items-center gap-2">
             <span className="p-1.5 rounded-lg bg-primary/10 text-primary">
               <Repeat className="w-4 h-4" aria-hidden="true" />
@@ -174,7 +189,7 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
           </button>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
+        <form noValidate onSubmit={handleSubmit(onSubmit, onInvalid)} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
           <div role="radiogroup" aria-label="Recurring type" className="grid grid-cols-2 gap-1.5 p-1 bg-secondary rounded-2xl">
             <button
               type="button"
@@ -206,17 +221,19 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
             </label>
             <input
               id="rec-title"
-              {...register('title')}
+              {...titleReg}
               ref={(e) => {
-                register('title').ref(e);
+                titleRegisterRef(e);
                 titleRef.current = e;
               }}
               type="text"
               placeholder="e.g. Monthly Salary, Internet Bill, Rent"
+              aria-invalid={Boolean(errors.title)}
+              aria-describedby={errors.title ? 'rec-title-error' : undefined}
               className="w-full px-4 py-2.5 rounded-2xl bg-background border border-input text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target"
             />
             {errors.title && (
-              <p role="alert" className="text-xs text-rose-500 mt-1">
+              <p id="rec-title-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
                 {errors.title.message}
               </p>
             )}
@@ -227,28 +244,25 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
               <label htmlFor="rec-amount" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
                 Amount ({currency.code})
               </label>
-              <Controller
-                name="amount"
-                control={control}
-                render={({ field }) => (
-                  <input
-                    {...field}
-                    id="rec-amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    inputMode="decimal"
-                    placeholder="0.00"
-                    value={field.value !== undefined ? field.value : ''}
-                    onChange={(e) =>
-                      field.onChange(e.target.value === '' ? undefined : parseFloat(e.target.value))
-                    }
-                    className="w-full px-4 py-2.5 rounded-2xl bg-background border border-input text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target tabular-nums"
-                  />
-                )}
+              <input
+                id="rec-amount"
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={amountText}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) return;
+                  setAmountText(raw);
+                  const num = raw === '' || raw === '.' ? undefined : parseFloat(raw);
+                  setValue('amount', num as any, { shouldValidate: Boolean(errors.amount) });
+                }}
+                aria-invalid={Boolean(errors.amount)}
+                aria-describedby={errors.amount ? 'rec-amount-error' : undefined}
+                className="w-full px-4 py-2.5 rounded-2xl bg-background border border-input text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target tabular-nums"
               />
               {errors.amount && (
-                <p role="alert" className="text-xs text-rose-500 mt-1">
+                <p id="rec-amount-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
                   {errors.amount.message}
                 </p>
               )}
@@ -278,14 +292,24 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
               <select
                 id="rec-category"
                 {...register('category')}
+                aria-invalid={Boolean(errors.category)}
+                aria-describedby={errors.category ? 'rec-category-error' : undefined}
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-background border border-input text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target"
               >
+                {missingCategory && (
+                  <option value={editingRule!.category}>{editingRule!.category} (Deleted)</option>
+                )}
                 {availableCategories.map((c) => (
                   <option key={c.id} value={c.name}>
                     {c.name}
                   </option>
                 ))}
               </select>
+              {errors.category && (
+                <p id="rec-category-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                  {errors.category.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -296,8 +320,15 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
                 id="rec-date"
                 type="date"
                 {...register('nextDueDate')}
+                aria-invalid={Boolean(errors.nextDueDate)}
+                aria-describedby={errors.nextDueDate ? 'rec-date-error' : undefined}
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-background border border-input text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target"
               />
+              {errors.nextDueDate && (
+                <p id="rec-date-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                  {errors.nextDueDate.message}
+                </p>
+              )}
             </div>
           </div>
 
@@ -311,6 +342,9 @@ export function RecurringModal({ isOpen, onClose, editingRule }: RecurringModalP
                 {...register('accountId')}
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-background border border-input text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target"
               >
+                {missingAccount && (
+                  <option value={editingRule!.accountId}>Previous Account (Removed)</option>
+                )}
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}

@@ -30,14 +30,7 @@ export const WalletCardsWidget = memo(function WalletCardsWidget() {
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const primaryCard = cards[0] || {
-    id: 'default-1',
-    name: userProfile.name ? userProfile.name.toUpperCase() : 'JEFFREY MONGAYA',
-    cardNumber: '5412 7512 3412 1234',
-    cardType: 'Master Card',
-    expiryDate: '06/28',
-    colorScheme: 'sage' as const,
-  };
+  const primaryCard = cards[0];
 
   const secondaryCard = cards[1];
   const tertiaryCard = cards[2];
@@ -51,7 +44,7 @@ export const WalletCardsWidget = memo(function WalletCardsWidget() {
 
   const getSafeName = (name?: string) => {
     if (!name || isOffensiveTerm(name)) {
-      return userProfile.name ? userProfile.name.toUpperCase() : 'JEFFREY MONGAYA';
+      return userProfile.name ? userProfile.name.toUpperCase() : 'CLEARSPEND USER';
     }
     return name.toUpperCase();
   };
@@ -106,6 +99,34 @@ export const WalletCardsWidget = memo(function WalletCardsWidget() {
       },
     });
   };
+
+  if (!primaryCard) {
+    return (
+      <article className="p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-bold text-foreground tracking-tight">
+              Digital Wallet Cards
+            </h2>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary text-muted-foreground tabular-nums">
+              0 Cards
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-1.5">
+            No saved wallet cards yet. Add a card to store quick-copy card details locally.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openAddCardModal}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-md transition-all active:scale-95 touch-target focus-visible:ring-2 focus-visible:ring-primary cursor-pointer shrink-0"
+        >
+          <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+          <span>Add New Card</span>
+        </button>
+      </article>
+    );
+  }
 
   const primaryScheme = primaryCard.colorScheme || 'sage';
   const primaryCardClasses = CARD_SCHEME_CLASSES[primaryScheme] || CARD_SCHEME_CLASSES.sage;

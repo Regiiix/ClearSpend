@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import React, { useEffect, useRef, useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useFinance } from '@/context/FinanceContext';
@@ -28,7 +28,14 @@ const goalSchema = z.object({
 
 type FormValues = z.infer<typeof goalSchema>;
 
-const GOAL_COLORS = ['#315446', '#247040', '#3D7068', '#476579', '#8F7E4F', '#7E5265'];
+const GOAL_COLORS: { hex: string; name: string }[] = [
+  { hex: '#315446', name: 'Sage' },
+  { hex: '#247040', name: 'Emerald' },
+  { hex: '#3D7068', name: 'Teal' },
+  { hex: '#476579', name: 'Slate' },
+  { hex: '#8F7E4F', name: 'Amber' },
+  { hex: '#7E5265', name: 'Plum' },
+];
 const GOAL_ICONS = ['PiggyBank', 'Shield', 'Plane', 'Home', 'GraduationCap', 'Laptop', 'Car', 'HeartPulse'];
 
 interface SavingsGoalModalProps {
@@ -38,16 +45,19 @@ interface SavingsGoalModalProps {
 }
 
 export function SavingsGoalModal({ isOpen, onClose, editingGoal }: SavingsGoalModalProps) {
-  const { addSavingsGoal, updateSavingsGoal, accounts, currency } = useFinance();
+  const { addSavingsGoal, updateSavingsGoal, accounts, currency, isAppLocked } = useFinance();
   const { showToast } = useToast();
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
+  const mouseDownOnBackdropRef = useRef(false);
+
+  const [targetText, setTargetText] = useState('');
+  const [currentText, setCurrentText] = useState('0');
 
   const {
     register,
     handleSubmit,
-    control,
     watch,
     setValue,
     reset,
@@ -65,22 +75,32 @@ export function SavingsGoalModal({ isOpen, onClose, editingGoal }: SavingsGoalMo
     },
   });
 
+  const { ref: nameRegisterRef, ...nameReg } = register('name');
+
   const selectedIcon = watch('icon');
   const selectedColor = watch('color');
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !isAppLocked) {
       if (editingGoal) {
+        const validAccountId =
+          editingGoal.accountId && accounts.some((a) => a.id === editingGoal.accountId)
+            ? editingGoal.accountId
+            : '';
+        setTargetText(String(editingGoal.targetAmount));
+        setCurrentText(String(editingGoal.currentAmount));
         reset({
           name: editingGoal.name,
           targetAmount: editingGoal.targetAmount,
           currentAmount: editingGoal.currentAmount,
           targetDate: editingGoal.targetDate || '',
-          accountId: editingGoal.accountId || '',
+          accountId: validAccountId,
           icon: editingGoal.icon || 'PiggyBank',
           color: editingGoal.color || '#315446',
         });
       } else {
+        setTargetText('');
+        setCurrentText('0');
         reset({
           name: '',
           targetAmount: undefined,
@@ -99,9 +119,9 @@ export function SavingsGoalModal({ isOpen, onClose, editingGoal }: SavingsGoalMo
     } else if (dialogRef.current?.open) {
       dialogRef.current.close();
     }
-  }, [isOpen, editingGoal, accounts, reset]);
+  }, [isOpen, isAppLocked, editingGoal, accounts, reset]);
 
-  if (!isOpen) return null;
+  if (!isOpen || isAppLocked) return null;
 
   const onSubmit = (data: FormValues) => {
     const payload: Omit<SavingsGoal, 'id'> = {
@@ -122,10 +142,15 @@ export function SavingsGoalModal({ isOpen, onClose, editingGoal }: SavingsGoalMo
     onClose();
   };
 
-  const onInvalid = () => {
+  const onInvalid = (formErrors: any) => {
+    const msg =
+      formErrors.name?.message ||
+      formErrors.targetAmount?.message ||
+      formErrors.currentAmount?.message ||
+      'Please enter a goal name and a valid target amount greater than zero.';
     showToast({
       title: 'Validation Error',
-      description: 'Please enter a goal name and a valid target amount greater than zero.',
+      description: String(msg),
       type: 'error',
     });
   };
@@ -137,14 +162,18 @@ export function SavingsGoalModal({ isOpen, onClose, editingGoal }: SavingsGoalMo
         e.preventDefault();
         onClose();
       }}
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === dialogRef.current;
+      }}
       onClick={(e) => {
-        if (e.target === dialogRef.current) onClose();
+        if (mouseDownOnBackdropRef.current && e.target === dialogRef.current) onClose();
+        mouseDownOnBackdropRef.current = false;
       }}
       aria-labelledby="savings-goal-modal-title"
       className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-md p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
       <div className="w-full bg-card text-card-foreground border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-secondary/30">
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-border bg-secondary/30">
           <div className="flex items-center gap-2">
             <span className="p-1.5 rounded-lg bg-primary/10 text-primary">
               <PiggyBank className="w-4 h-4" aria-hidden="true" />
@@ -163,25 +192,26 @@ export function SavingsGoalModal({ isOpen, onClose, editingGoal }: SavingsGoalMo
           </button>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
+        <form noValidate onSubmit={handleSubmit(onSubmit, onInvalid)} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
           <div>
             <label htmlFor="sg-name" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
               Goal Name
             </label>
             <input
               id="sg-name"
-              {...register('name')}
+              {...nameReg}
               ref={(e) => {
-                register('name').ref(e);
+                nameRegisterRef(e);
                 nameRef.current = e;
               }}
               type="text"
               placeholder="e.g. Emergency Fund, Home Downpayment"
               className="w-full px-4 py-2.5 rounded-2xl bg-background border border-input text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target"
               aria-invalid={!!errors.name}
+              aria-describedby={errors.name ? 'sg-name-error' : undefined}
             />
             {errors.name && (
-              <p role="alert" className="text-xs text-rose-500 font-medium mt-1">
+              <p id="sg-name-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 font-medium mt-1">
                 {errors.name.message}
               </p>
             )}
@@ -192,28 +222,25 @@ export function SavingsGoalModal({ isOpen, onClose, editingGoal }: SavingsGoalMo
               <label htmlFor="sg-target" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
                 Target ({currency.code})
               </label>
-              <Controller
-                name="targetAmount"
-                control={control}
-                render={({ field }) => (
-                  <input
-                    {...field}
-                    id="sg-target"
-                    type="number"
-                    step="0.01"
-                    min="1"
-                    inputMode="decimal"
-                    placeholder="50000"
-                    value={field.value !== undefined ? field.value : ''}
-                    onChange={(e) =>
-                      field.onChange(e.target.value === '' ? undefined : parseFloat(e.target.value))
-                    }
-                    className="w-full px-4 py-2.5 rounded-2xl bg-background border border-input text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target tabular-nums"
-                  />
-                )}
+              <input
+                id="sg-target"
+                type="text"
+                inputMode="decimal"
+                placeholder="50000"
+                value={targetText}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) return;
+                  setTargetText(raw);
+                  const num = raw === '' || raw === '.' ? undefined : parseFloat(raw);
+                  setValue('targetAmount', num as any, { shouldValidate: Boolean(errors.targetAmount) });
+                }}
+                aria-invalid={Boolean(errors.targetAmount)}
+                aria-describedby={errors.targetAmount ? 'sg-target-error' : undefined}
+                className="w-full px-4 py-2.5 rounded-2xl bg-background border border-input text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target tabular-nums"
               />
               {errors.targetAmount && (
-                <p role="alert" className="text-xs text-rose-500 font-medium mt-1">
+                <p id="sg-target-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 font-medium mt-1">
                   {errors.targetAmount.message}
                 </p>
               )}
@@ -223,26 +250,28 @@ export function SavingsGoalModal({ isOpen, onClose, editingGoal }: SavingsGoalMo
               <label htmlFor="sg-current" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
                 Saved So Far ({currency.code})
               </label>
-              <Controller
-                name="currentAmount"
-                control={control}
-                render={({ field }) => (
-                  <input
-                    {...field}
-                    id="sg-current"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    inputMode="decimal"
-                    placeholder="0"
-                    value={field.value !== undefined ? field.value : 0}
-                    onChange={(e) =>
-                      field.onChange(e.target.value === '' ? 0 : parseFloat(e.target.value))
-                    }
-                    className="w-full px-4 py-2.5 rounded-2xl bg-background border border-input text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target tabular-nums"
-                  />
-                )}
+              <input
+                id="sg-current"
+                type="text"
+                inputMode="decimal"
+                placeholder="0"
+                value={currentText}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) return;
+                  setCurrentText(raw);
+                  const num = raw === '' || raw === '.' ? 0 : parseFloat(raw);
+                  setValue('currentAmount', num, { shouldValidate: Boolean(errors.currentAmount) });
+                }}
+                aria-invalid={Boolean(errors.currentAmount)}
+                aria-describedby={errors.currentAmount ? 'sg-current-error' : undefined}
+                className="w-full px-4 py-2.5 rounded-2xl bg-background border border-input text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target tabular-nums"
               />
+              {errors.currentAmount && (
+                <p id="sg-current-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 font-medium mt-1">
+                  {errors.currentAmount.message}
+                </p>
+              )}
             </div>
           </div>
 
@@ -279,7 +308,7 @@ export function SavingsGoalModal({ isOpen, onClose, editingGoal }: SavingsGoalMo
 
           <div>
             <span className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
-              Icon & Color
+              Icon &amp; Color
             </span>
             <div className="flex flex-wrap gap-1.5 mb-2">
               {GOAL_ICONS.filter((ic) => AVAILABLE_CATEGORY_ICONS.includes(ic)).map((iconName) => (
@@ -299,18 +328,23 @@ export function SavingsGoalModal({ isOpen, onClose, editingGoal }: SavingsGoalMo
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-2">
-              {GOAL_COLORS.map((hex) => (
+            <div className="flex items-center gap-1 flex-wrap">
+              {GOAL_COLORS.map(({ hex, name }) => (
                 <button
                   key={hex}
                   type="button"
                   onClick={() => setValue('color', hex)}
-                  aria-label={`Select color ${hex}`}
-                  className={`w-7 h-7 rounded-full border-2 transition-transform ${
-                    selectedColor === hex ? 'border-foreground scale-110' : 'border-transparent'
-                  }`}
-                  style={{ backgroundColor: hex }}
-                />
+                  aria-label={`Select color ${name}`}
+                  aria-pressed={selectedColor === hex}
+                  className="touch-target flex items-center justify-center rounded-xl"
+                >
+                  <span
+                    className={`w-7 h-7 rounded-full border-2 transition-transform ${
+                      selectedColor === hex ? 'border-foreground scale-110' : 'border-transparent'
+                    }`}
+                    style={{ backgroundColor: hex }}
+                  />
+                </button>
               ))}
             </div>
           </div>

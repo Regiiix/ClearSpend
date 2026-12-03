@@ -23,12 +23,12 @@ const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
 const SCHEMES: { id: NonNullable<Account['colorScheme']>; label: string; swatch: string }[] = [
   { id: 'sage', label: 'Sage', swatch: 'bg-[#315446]' },
   { id: 'emerald', label: 'Emerald', swatch: 'bg-[#247040]' },
-  { id: 'dark', label: 'Charcoal', swatch: 'bg-[#1B2321]' },
+  { id: 'dark', label: 'Charcoal', swatch: 'bg-[#1B2321] ring-1 ring-border' },
   { id: 'amber', label: 'Amber', swatch: 'bg-[#997637]' },
 ];
 
 export function AccountModal({ isOpen, onClose, editingAccount }: AccountModalProps) {
-  const { addAccount, updateAccount, currency } = useFinance();
+  const { addAccount, updateAccount, currency, isAppLocked } = useFinance();
   const { showToast } = useToast();
 
   const [name, setName] = useState('');
@@ -40,9 +40,10 @@ export function AccountModal({ isOpen, onClose, editingAccount }: AccountModalPr
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const mouseDownOnBackdropRef = useRef(false);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !isAppLocked) {
       if (editingAccount) {
         setName(editingAccount.name);
         setType(editingAccount.type);
@@ -64,9 +65,9 @@ export function AccountModal({ isOpen, onClose, editingAccount }: AccountModalPr
     } else if (dialogRef.current?.open) {
       dialogRef.current.close();
     }
-  }, [isOpen, editingAccount]);
+  }, [isOpen, isAppLocked, editingAccount]);
 
-  if (!isOpen) return null;
+  if (!isOpen || isAppLocked) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,8 +79,8 @@ export function AccountModal({ isOpen, onClose, editingAccount }: AccountModalPr
     }
 
     const parsedBal = parseFloat(openingBalance);
-    if (Number.isNaN(parsedBal)) {
-      setError('Please enter a valid opening balance number.');
+    if (!Number.isFinite(parsedBal) || Math.abs(parsedBal) > 999999999) {
+      setError('Please enter a valid finite opening balance number.');
       return;
     }
 
@@ -112,14 +113,18 @@ export function AccountModal({ isOpen, onClose, editingAccount }: AccountModalPr
         e.preventDefault();
         onClose();
       }}
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === dialogRef.current;
+      }}
       onClick={(e) => {
-        if (e.target === dialogRef.current) onClose();
+        if (mouseDownOnBackdropRef.current && e.target === dialogRef.current) onClose();
+        mouseDownOnBackdropRef.current = false;
       }}
       aria-labelledby="account-modal-title"
       className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-md p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
       <div className="w-full bg-card text-card-foreground border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-secondary/30">
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-border bg-secondary/30">
           <div className="flex items-center gap-2">
             <span className="p-1.5 rounded-lg bg-primary/10 text-primary">
               <Wallet className="w-4 h-4" aria-hidden="true" />
@@ -138,7 +143,7 @@ export function AccountModal({ isOpen, onClose, editingAccount }: AccountModalPr
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
+        <form noValidate onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
           <div>
             <label htmlFor="acc-name" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
               Account Name
@@ -154,6 +159,8 @@ export function AccountModal({ isOpen, onClose, editingAccount }: AccountModalPr
               }}
               placeholder="e.g. Main Bank, GCash, Cash Wallet"
               maxLength={40}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'acc-error' : undefined}
               className="w-full px-4 py-2.5 rounded-2xl bg-background border border-input text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target"
             />
           </div>
@@ -222,7 +229,7 @@ export function AccountModal({ isOpen, onClose, editingAccount }: AccountModalPr
             <span className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
               Color Badge
             </span>
-            <div role="radiogroup" aria-label="Account badge color" className="grid grid-cols-4 gap-2">
+            <div role="radiogroup" aria-label="Account badge color" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {SCHEMES.map((s) => (
                 <button
                   key={s.id}
@@ -236,7 +243,7 @@ export function AccountModal({ isOpen, onClose, editingAccount }: AccountModalPr
                       : 'border-border bg-card text-muted-foreground hover:bg-secondary'
                   }`}
                 >
-                  <span className={`w-3 h-3 rounded-full ${s.swatch}`} aria-hidden="true" />
+                  <span className={`w-3 h-3 rounded-full shrink-0 ${s.swatch}`} aria-hidden="true" />
                   <span>{s.label}</span>
                 </button>
               ))}
@@ -244,7 +251,7 @@ export function AccountModal({ isOpen, onClose, editingAccount }: AccountModalPr
           </div>
 
           {error && (
-            <p role="alert" className="flex items-center gap-1.5 text-xs text-rose-600 font-semibold">
+            <p id="acc-error" role="alert" className="flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400 font-semibold">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </p>

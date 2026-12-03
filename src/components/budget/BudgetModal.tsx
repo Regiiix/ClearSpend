@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import React, { useEffect, useRef, useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { X, Check, Target, Trash2 } from 'lucide-react';
@@ -28,12 +28,24 @@ interface BudgetModalProps {
 }
 
 export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) {
-  const { budgetGoals, allCategories, addBudgetGoal, updateBudgetGoal, deleteBudgetGoal, currency } = useFinance();
+  const {
+    budgetGoals,
+    allCategories,
+    addBudgetGoal,
+    updateBudgetGoal,
+    deleteBudgetGoal,
+    currency,
+    isPrivacyMode,
+    isAppLocked,
+  } = useFinance();
   const { showToast } = useToast();
   const { confirmAction } = useConfirmation();
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const mouseDownOnBackdropRef = useRef(false);
+
+  const [limitText, setLimitText] = useState('');
 
   const expenseCategories = allCategories.filter((c) => c.type === 'expense' || c.type === 'both');
   const existingCategorySet = new Set(budgetGoals.map((b) => b.category.toLowerCase()));
@@ -44,7 +56,7 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
   const {
     register,
     handleSubmit,
-    control,
+    setValue,
     reset,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<FormValues>({
@@ -56,13 +68,15 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
   });
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !isAppLocked) {
       if (editingGoal) {
+        setLimitText(String(editingGoal.limitAmount));
         reset({
           category: editingGoal.category,
           limitAmount: editingGoal.limitAmount,
         });
       } else {
+        setLimitText('');
         reset({
           category: firstUnbudgetedCategory,
           limitAmount: undefined,
@@ -76,12 +90,10 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
       setTimeout(() => {
         inputRef.current?.focus();
       }, 50);
-    } else {
-      if (dialogRef.current && dialogRef.current.open) {
-        dialogRef.current.close();
-      }
+    } else if (dialogRef.current?.open) {
+      dialogRef.current.close();
     }
-  }, [isOpen, editingGoal, firstUnbudgetedCategory, reset]);
+  }, [isOpen, isAppLocked, editingGoal, firstUnbudgetedCategory, reset]);
 
   const handleDismiss = () => {
     if (isDirty) {
@@ -102,9 +114,10 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
   };
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
-    if (e.target === dialogRef.current) {
+    if (mouseDownOnBackdropRef.current && e.target === dialogRef.current) {
       handleDismiss();
     }
+    mouseDownOnBackdropRef.current = false;
   };
 
   const onSubmit = (data: FormValues) => {
@@ -136,12 +149,12 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
 
   const handleDeleteInModal = () => {
     if (!editingGoal) return;
+    const maskedAmt = isPrivacyMode
+      ? `${currency.symbol}••••••`
+      : formatCurrency(editingGoal.limitAmount, currency.symbol);
     confirmAction({
       title: 'Remove Budget Target?',
-      description: `Are you sure you want to remove the monthly cap of ${formatCurrency(
-        editingGoal.limitAmount,
-        currency.symbol
-      )} for ${editingGoal.category}?`,
+      description: `Are you sure you want to remove the monthly cap of ${maskedAmt} for ${editingGoal.category}?`,
       confirmLabel: 'Remove Target',
       cancelLabel: 'Keep Target',
       isDestructive: true,
@@ -152,7 +165,13 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
     });
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || isAppLocked) return null;
+
+  const missingEditingCategory =
+    editingGoal &&
+    !expenseCategories.some(
+      (c) => c.name.toLowerCase() === editingGoal.category.toLowerCase()
+    );
 
   return (
     <dialog
@@ -161,13 +180,16 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
         e.preventDefault();
         handleDismiss();
       }}
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === dialogRef.current;
+      }}
       onClick={handleBackdropClick}
       aria-labelledby="budget-modal-title"
-      className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-md p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col overflow-hidden"
+      className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-md p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
       <div className="w-full bg-card text-card-foreground border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border bg-secondary/30">
+        <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border bg-secondary/30">
           <div className="flex items-center gap-2">
             <span className="p-1.5 rounded-lg bg-primary/10 text-primary">
               <Target className="w-4 h-4" aria-hidden="true" />
@@ -187,7 +209,7 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="p-4 sm:p-6 space-y-4 sm:space-y-5">
+        <form noValidate onSubmit={handleSubmit(onSubmit, onInvalid)} className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto">
           {/* Category selection */}
           <div>
             <label
@@ -200,8 +222,13 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
               id="budget-category"
               {...register('category')}
               disabled={!!editingGoal}
+              aria-invalid={Boolean(errors.category)}
+              aria-describedby={errors.category ? 'budget-category-error' : undefined}
               className="w-full px-4 py-3 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target disabled:opacity-60"
             >
+              {missingEditingCategory && (
+                <option value={editingGoal.category}>{editingGoal.category} (Deleted)</option>
+              )}
               {expenseCategories.map((cat) => {
                 const alreadyExists = !editingGoal && existingCategorySet.has(cat.name.toLowerCase());
                 return (
@@ -212,7 +239,7 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
               })}
             </select>
             {errors.category && (
-              <p className="text-xs text-rose-500 font-medium mt-1.5" role="alert">
+              <p id="budget-category-error" className="text-xs text-rose-600 dark:text-rose-400 font-medium mt-1.5" role="alert">
                 {errors.category.message}
               </p>
             )}
@@ -230,34 +257,27 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
               <span className="text-2xl font-black text-muted-foreground select-none shrink-0 pointer-events-none">
                 {currency.symbol}
               </span>
-              <Controller
-                name="limitAmount"
-                control={control}
-                render={({ field }) => (
-                  <input
-                    {...field}
-                    id="budget-limit"
-                    ref={(e) => {
-                      field.ref(e);
-                      inputRef.current = e;
-                    }}
-                    type="number"
-                    step="1"
-                    min="1"
-                    placeholder="5000"
-                    inputMode="numeric"
-                    value={field.value !== undefined ? field.value : ''}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      field.onChange(val === '' ? undefined : parseFloat(val));
-                    }}
-                    className="w-full py-2.5 text-2xl font-black bg-transparent text-foreground placeholder:text-muted-foreground/30 focus:outline-none tabular-nums"
-                  />
-                )}
+              <input
+                id="budget-limit"
+                ref={inputRef}
+                type="text"
+                inputMode="decimal"
+                placeholder="5000"
+                value={limitText}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) return;
+                  setLimitText(raw);
+                  const num = raw === '' || raw === '.' ? undefined : parseFloat(raw);
+                  setValue('limitAmount', num as any, { shouldDirty: true, shouldValidate: Boolean(errors.limitAmount) });
+                }}
+                aria-invalid={Boolean(errors.limitAmount)}
+                aria-describedby={errors.limitAmount ? 'budget-limit-error' : undefined}
+                className="w-full py-2.5 text-2xl font-black bg-transparent text-foreground placeholder:text-muted-foreground/30 focus:outline-none tabular-nums"
               />
             </div>
             {errors.limitAmount && (
-              <p className="text-xs text-rose-500 font-medium mt-1.5" role="alert">
+              <p id="budget-limit-error" className="text-xs text-rose-600 dark:text-rose-400 font-medium mt-1.5" role="alert">
                 {errors.limitAmount.message}
               </p>
             )}
@@ -291,7 +311,7 @@ export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) 
                 className="w-full py-3.5 px-4 rounded-2xl bg-[#315446] hover:bg-[#264338] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 touch-target disabled:opacity-50"
               >
                 <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-                <span>Save Budget Cap</span>
+                <span>Save Budget Target</span>
               </button>
             )}
           </div>

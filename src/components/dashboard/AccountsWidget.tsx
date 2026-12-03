@@ -115,7 +115,7 @@ export const AccountsWidget = memo(function AccountsWidget() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
           {accounts.map((acc) => {
             const meta = TYPE_META[acc.type] || TYPE_META.cash;
             const Icon = meta.icon;
@@ -125,23 +125,24 @@ export const AccountsWidget = memo(function AccountsWidget() {
             return (
               <div
                 key={acc.id}
-                className="p-3.5 rounded-2xl bg-secondary/40 border border-border/60 flex items-center justify-between gap-2.5"
+                className="p-4 rounded-2xl bg-secondary/40 border border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${badgeCls}`}>
                     <Icon className="w-4 h-4" aria-hidden="true" />
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-foreground truncate">{acc.name}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {meta.label}{acc.last4 ? ` • •••• ${acc.last4}` : ''}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-foreground truncate">{acc.name}</p>
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      {meta.label}
+                      {acc.last4 ? (isPrivacyMode ? ' • ••••' : ` • •••• ${acc.last4}`) : ''}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center justify-between sm:justify-end gap-1 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/40">
                   <span
-                    className={`text-xs sm:text-sm font-extrabold tabular-nums mr-1 ${
+                    className={`text-sm font-extrabold tabular-nums mr-1 ${
                       balance < 0 ? 'text-expense' : 'text-foreground'
                     }`}
                   >

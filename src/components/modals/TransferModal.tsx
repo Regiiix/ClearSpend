@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
+import { getLocalTodayISO, isValidCalendarDate } from '@/lib/utils';
 import { ArrowLeftRight, X, Check, AlertCircle } from 'lucide-react';
 
 interface TransferModalProps {
@@ -11,25 +12,26 @@ interface TransferModalProps {
 }
 
 export function TransferModal({ isOpen, onClose }: TransferModalProps) {
-  const { accounts, addTransfer, currency } = useFinance();
+  const { accounts, addTransfer, currency, isAppLocked } = useFinance();
   const { showToast } = useToast();
 
   const [fromId, setFromId] = useState('');
   const [toId, setToId] = useState('');
   const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => getLocalTodayISO());
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
+  const mouseDownOnBackdropRef = useRef(false);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !isAppLocked) {
       setFromId(accounts[0]?.id || '');
       setToId(accounts[1]?.id || accounts[0]?.id || '');
       setAmount('');
-      setDate(new Date().toISOString().split('T')[0]);
+      setDate(getLocalTodayISO());
       setNote('');
       setError(null);
       if (dialogRef.current && !dialogRef.current.open) {
@@ -39,20 +41,28 @@ export function TransferModal({ isOpen, onClose }: TransferModalProps) {
     } else if (dialogRef.current?.open) {
       dialogRef.current.close();
     }
-  }, [isOpen, accounts]);
+  }, [isOpen, isAppLocked, accounts]);
 
-  if (!isOpen) return null;
+  if (!isOpen || isAppLocked) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const num = parseFloat(amount);
     if (!fromId || !toId || fromId === toId) {
       setError('Select two different accounts to transfer between.');
-      showToast({ title: 'Invalid Transfer', description: 'Source and destination accounts must differ.', type: 'error' });
+      showToast({
+        title: 'Invalid Transfer',
+        description: 'Source and destination accounts must differ.',
+        type: 'error',
+      });
       return;
     }
-    if (Number.isNaN(num) || num <= 0) {
+    if (!Number.isFinite(num) || num <= 0 || num > 999999999) {
       setError('Enter a transfer amount greater than zero.');
+      return;
+    }
+    if (!isValidCalendarDate(date)) {
+      setError('Please enter a valid date.');
       return;
     }
 
@@ -73,14 +83,18 @@ export function TransferModal({ isOpen, onClose }: TransferModalProps) {
         e.preventDefault();
         onClose();
       }}
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === dialogRef.current;
+      }}
       onClick={(e) => {
-        if (e.target === dialogRef.current) onClose();
+        if (mouseDownOnBackdropRef.current && e.target === dialogRef.current) onClose();
+        mouseDownOnBackdropRef.current = false;
       }}
       aria-labelledby="transfer-modal-title"
       className="fixed inset-0 mt-auto mb-0 sm:m-auto z-50 w-full sm:max-w-md p-0 bg-transparent rounded-t-3xl sm:rounded-3xl shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm open:flex flex-col max-h-[92vh] overflow-hidden"
     >
       <div className="w-full bg-card text-card-foreground border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-secondary/30">
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-border bg-secondary/30">
           <div className="flex items-center gap-2">
             <span className="p-1.5 rounded-lg bg-primary/10 text-primary">
               <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
@@ -99,7 +113,7 @@ export function TransferModal({ isOpen, onClose }: TransferModalProps) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="transfer-from" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
@@ -153,16 +167,18 @@ export function TransferModal({ isOpen, onClose }: TransferModalProps) {
               <input
                 ref={amountRef}
                 id="transfer-amount"
-                type="number"
-                step="0.01"
-                min="0.01"
+                type="text"
                 inputMode="decimal"
                 placeholder="0.00"
                 value={amount}
                 onChange={(e) => {
-                  setAmount(e.target.value);
+                  const raw = e.target.value;
+                  if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) return;
+                  setAmount(raw);
                   setError(null);
                 }}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'transfer-error' : undefined}
                 className="w-full py-2 text-2xl font-black bg-transparent text-foreground focus:outline-none tabular-nums"
               />
             </div>
@@ -177,7 +193,10 @@ export function TransferModal({ isOpen, onClose }: TransferModalProps) {
                 id="transfer-date"
                 type="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  setError(null);
+                }}
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-background border border-input text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target"
               />
             </div>
@@ -197,7 +216,7 @@ export function TransferModal({ isOpen, onClose }: TransferModalProps) {
           </div>
 
           {error && (
-            <p role="alert" className="flex items-center gap-1.5 text-xs text-rose-600 font-semibold">
+            <p id="transfer-error" role="alert" className="flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400 font-semibold">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </p>

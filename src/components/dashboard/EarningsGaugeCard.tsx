@@ -130,7 +130,7 @@ export const EarningsGaugeCard = memo(function EarningsGaugeCard() {
         <div
           className="relative flex flex-col items-center justify-center pt-4"
           role="progressbar"
-          aria-valuenow={percentage}
+          aria-valuenow={cappedArcPct}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuetext={`${percentage}% of monthly budget spent (${statusLabel})`}
