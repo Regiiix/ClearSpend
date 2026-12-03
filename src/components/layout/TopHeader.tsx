@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useMemo, memo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, memo, startTransition } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useFinance } from '@/context/FinanceContext';
@@ -80,8 +80,9 @@ export const TopHeader = memo(function TopHeader() {
   const firstName = userProfile.name ? userProfile.name.split(' ')[0] : 'there';
 
   // Find alert budgets for notifications (guard limitAmount > 0)
-  const alertBudgets = budgetGoals.filter(
-    (b) => b.limitAmount > 0 && b.currentSpent / b.limitAmount >= 0.75
+  const alertBudgets = useMemo(
+    () => budgetGoals.filter((b) => b.limitAmount > 0 && b.currentSpent / b.limitAmount >= 0.75),
+    [budgetGoals]
   );
 
   // Recent unique transaction notes or categories
@@ -161,8 +162,10 @@ export const TopHeader = memo(function TopHeader() {
     setSearchQuery('');
   };
 
-  // Close dropdowns on outside click or escape key
+  // Close dropdowns on outside click or escape key (only attach listeners when open)
   useEffect(() => {
+    if (!isNotificationsOpen && !isSearchFocused) return;
+
     const handleOutsideClick = (event: MouseEvent) => {
       if (notificationRef.current && !notificationRef.current.contains(event.target as Node)) {
         setIsNotificationsOpen(false);
@@ -185,7 +188,7 @@ export const TopHeader = memo(function TopHeader() {
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [isNotificationsOpen, isSearchFocused]);
 
   const GreetingHeading = pathname === '/' ? 'h1' : 'p';
 
@@ -222,8 +225,11 @@ export const TopHeader = memo(function TopHeader() {
               value={localSearch}
               onFocus={() => setIsSearchFocused(true)}
               onChange={(e) => {
-                setLocalSearch(e.target.value);
-                setSearchQuery(e.target.value);
+                const val = e.target.value;
+                setLocalSearch(val);
+                startTransition(() => {
+                  setSearchQuery(val);
+                });
               }}
               className="w-full min-w-0 text-xs sm:text-sm bg-transparent text-foreground placeholder:text-muted-foreground/60 focus:outline-none pr-1"
               aria-label="Search records and activity"

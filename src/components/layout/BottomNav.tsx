@@ -14,6 +14,14 @@ import {
 import { useFinance } from '@/context/FinanceContext';
 import { cn } from '@/lib/utils';
 
+const NAV_ITEMS = [
+  { name: 'Dashboard', href: '/', icon: LayoutGrid },
+  { name: 'Ledger', href: '/transactions', icon: Receipt },
+  { name: 'Budget', href: '/budget', icon: PieChart },
+  { name: 'Savings', href: '/savings', icon: PiggyBank },
+  { name: 'Settings', href: '/settings', icon: Settings },
+];
+
 export const BottomNav = memo(function BottomNav() {
   const pathname = usePathname();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
@@ -22,14 +30,6 @@ export const BottomNav = memo(function BottomNav() {
   useEffect(() => {
     setPendingHref(null);
   }, [pathname]);
-
-  const NAV_ITEMS = [
-    { name: 'Dashboard', href: '/', icon: LayoutGrid },
-    { name: 'Ledger', href: '/transactions', icon: Receipt },
-    { name: 'Budget', href: '/budget', icon: PieChart },
-    { name: 'Savings', href: '/savings', icon: PiggyBank },
-    { name: 'Settings', href: '/settings', icon: Settings },
-  ];
 
   return (
     <div className="fixed bottom-3 left-0 right-0 z-40 md:hidden flex items-center justify-center px-3 pointer-events-none pb-[env(safe-area-inset-bottom,0px)] select-none">

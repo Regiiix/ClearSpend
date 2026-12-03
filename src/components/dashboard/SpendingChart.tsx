@@ -15,6 +15,49 @@ import { formatCurrency, getCategoryDetails } from '@/lib/utils';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { BarChart3, Table2, PieChart as PieIcon } from 'lucide-react';
 
+interface SpendingTooltipProps {
+  active?: boolean;
+  payload?: Array<{ payload: { color: string; name: string; amount: number; percentage: number; count: number } }>;
+  formatValue: (val: number, decimals?: number) => string;
+}
+
+function SpendingTooltip({ active, payload, formatValue }: SpendingTooltipProps) {
+  if (active && payload && payload.length) {
+    const data = payload[0].payload;
+    return (
+      <div
+        role="tooltip"
+        className="p-3 bg-card/95 backdrop-blur-md border border-border/80 rounded-2xl shadow-xl text-xs font-medium animate-in fade-in-50 zoom-in-95 duration-150"
+      >
+        <div className="flex items-center gap-2 mb-1.5">
+          <span
+            className="w-3 h-3 rounded-full shrink-0 shadow-sm"
+            style={{ backgroundColor: data.color }}
+            aria-hidden="true"
+          />
+          <span className="font-extrabold text-foreground text-sm">{data.name}</span>
+        </div>
+        <p className="text-muted-foreground flex items-center justify-between gap-4">
+          <span>Total Spent:</span>
+          <span className="font-bold text-foreground text-sm tabular-nums">
+            {formatValue(data.amount)}
+          </span>
+        </p>
+        <p className="text-muted-foreground flex items-center justify-between gap-4 mt-0.5">
+          <span>Share of Total:</span>
+          <span className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+            {data.percentage}%
+          </span>
+        </p>
+        <p className="text-[10px] text-muted-foreground/80 mt-1 pt-1 border-t border-border/50">
+          {data.count} transaction{data.count > 1 ? 's' : ''} recorded
+        </p>
+      </div>
+    );
+  }
+  return null;
+}
+
 export const SpendingChart = memo(function SpendingChart() {
   const router = useRouter();
   const { spendingByCategory, currency, totalExpense, isPrivacyMode, customCategories } = useFinance();
@@ -51,44 +94,6 @@ export const SpendingChart = memo(function SpendingChart() {
         topCategory.amount
       )} (${topCategory.percentage}% of total expenses).`
     : 'No expenses recorded for this period.';
-
-  // Custom accessible tooltip matching Sage aesthetic
-  const CustomTooltip = ({ active, payload }: any) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <div
-          role="tooltip"
-          className="p-3 bg-card/95 backdrop-blur-md border border-border/80 rounded-2xl shadow-xl text-xs font-medium animate-in fade-in-50 zoom-in-95 duration-150"
-        >
-          <div className="flex items-center gap-2 mb-1.5">
-            <span
-              className="w-3 h-3 rounded-full shrink-0 shadow-sm"
-              style={{ backgroundColor: data.color }}
-              aria-hidden="true"
-            />
-            <span className="font-extrabold text-foreground text-sm">{data.name}</span>
-          </div>
-          <p className="text-muted-foreground flex items-center justify-between gap-4">
-            <span>Total Spent:</span>
-            <span className="font-bold text-foreground text-sm tabular-nums">
-              {maskOrFormat(data.amount)}
-            </span>
-          </p>
-          <p className="text-muted-foreground flex items-center justify-between gap-4 mt-0.5">
-            <span>Share of Total:</span>
-            <span className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-              {data.percentage}%
-            </span>
-          </p>
-          <p className="text-[10px] text-muted-foreground/80 mt-1 pt-1 border-t border-border/50">
-            {data.count} transaction{data.count > 1 ? 's' : ''} recorded
-          </p>
-        </div>
-      );
-    }
-    return null;
-  };
 
   return (
     <section
@@ -208,7 +213,7 @@ export const SpendingChart = memo(function SpendingChart() {
                         />
                       ))}
                     </Pie>
-                    <Tooltip content={<CustomTooltip />} />
+                    <Tooltip content={<SpendingTooltip formatValue={maskOrFormat} />} />
                   </PieChart>
                 </ResponsiveContainer>
               ) : (

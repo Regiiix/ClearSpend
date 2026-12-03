@@ -1,7 +1,6 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import * as z from 'zod';
 import {
   Transaction,
   BudgetGoal,
@@ -25,6 +24,7 @@ import {
   CATEGORIES,
 } from '@/lib/constants';
 import { isOffensiveTerm, validateCardholderName, validateCardNumber } from '@/lib/validation';
+import { validateBackupPayload } from '@/lib/backupValidation';
 import { hashPin, verifyPin, calculateLocalStorageUsage, StorageUsageStats } from '@/lib/security';
 import { parseTransactionsCSV } from '@/lib/csv';
 import { getLocalTodayISO } from '@/lib/utils';
@@ -41,113 +41,6 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
   followersCount: 356,
   followingCount: 68,
 };
-
-const backupSchema = z.object({
-  transactions: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        type: z.enum(['income', 'expense', 'transfer']),
-        amount: z.number().positive(),
-        category: z.string().min(1),
-        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-        note: z.string().optional(),
-        accountId: z.string().optional(),
-        toAccountId: z.string().optional(),
-      })
-    )
-    .optional(),
-  budgetGoals: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        category: z.string().min(1),
-        limitAmount: z.number().positive(),
-        currentSpent: z.number().nonnegative().optional(),
-      })
-    )
-    .optional(),
-  accounts: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        name: z.string().min(1),
-        type: z.enum(['cash', 'bank', 'savings', 'ewallet', 'credit']),
-        openingBalance: z.number(),
-        last4: z.string().optional(),
-        colorScheme: z.enum(['sage', 'dark', 'emerald', 'amber']).optional(),
-      })
-    )
-    .optional(),
-  savingsGoals: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        name: z.string().min(1),
-        targetAmount: z.number().positive(),
-        currentAmount: z.number().nonnegative(),
-        targetDate: z.string().optional(),
-        accountId: z.string().optional(),
-        icon: z.string().optional(),
-        color: z.string().optional(),
-      })
-    )
-    .optional(),
-  customCategories: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        name: z.string().min(1),
-        type: z.enum(['expense', 'income', 'both']),
-        icon: z.string().min(1),
-        color: z.string().min(1),
-      })
-    )
-    .optional(),
-  recurringRules: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        title: z.string().min(1),
-        type: z.enum(['income', 'expense']),
-        amount: z.number().positive(),
-        category: z.string().min(1),
-        accountId: z.string().optional(),
-        frequency: z.enum(['weekly', 'biweekly', 'monthly']),
-        nextDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-        note: z.string().optional(),
-        active: z.boolean(),
-      })
-    )
-    .optional(),
-  currency: z
-    .object({
-      code: z.string().min(1),
-      symbol: z.string().min(1),
-      name: z.string().min(1),
-    })
-    .optional(),
-  userProfile: z
-    .object({
-      name: z.string().min(1),
-      email: z.string().optional(),
-      avatarUrl: z.string().optional(),
-      greetingSubtitle: z.string().optional(),
-    })
-    .optional(),
-  cards: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        name: z.string().min(1),
-        cardNumber: z.string().min(1),
-        cardType: z.string().optional(),
-        expiryDate: z.string().optional(),
-        colorScheme: z.enum(['sage', 'dark', 'emerald', 'amber']).optional(),
-      })
-    )
-    .optional(),
-});
 
 function getCurrentMonthISO(): string {
   const now = new Date();
@@ -409,6 +302,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const clearLastAddedTx = useCallback(() => setLastAddedTx(null), []);
 
   const quotaWarnedRef = useRef(false);
+  const lastSavedRefs = useRef<Record<string, unknown>>({});
 
   const loadFromLocalStorage = useCallback((options?: { fromStorageEvent?: boolean }) => {
     const safeJson = <T,>(raw: string | null, fallback: T): T => {
@@ -446,50 +340,56 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       setLastBackupAt(storedBackup || null);
 
       const parsedTx = safeJson(storedTx, INITIAL_TRANSACTIONS);
-      setTransactions(Array.isArray(parsedTx) ? parsedTx : INITIAL_TRANSACTIONS);
+      const nextTx = Array.isArray(parsedTx) ? parsedTx : INITIAL_TRANSACTIONS;
+      setTransactions(nextTx);
 
       const parsedBudgets = safeJson(storedBudgets, INITIAL_BUDGET_GOALS);
-      setBudgetGoals(Array.isArray(parsedBudgets) ? parsedBudgets : INITIAL_BUDGET_GOALS);
+      const nextBudgets = Array.isArray(parsedBudgets) ? parsedBudgets : INITIAL_BUDGET_GOALS;
+      setBudgetGoals(nextBudgets);
 
       const parsedAccounts = safeJson(storedAccounts, INITIAL_ACCOUNTS);
-      setAccounts(Array.isArray(parsedAccounts) ? parsedAccounts : INITIAL_ACCOUNTS);
+      const nextAccounts = Array.isArray(parsedAccounts) ? parsedAccounts : INITIAL_ACCOUNTS;
+      setAccounts(nextAccounts);
 
       const parsedSavings = safeJson(storedSavings, INITIAL_SAVINGS_GOALS);
-      setSavingsGoals(Array.isArray(parsedSavings) ? parsedSavings : INITIAL_SAVINGS_GOALS);
+      const nextSavings = Array.isArray(parsedSavings) ? parsedSavings : INITIAL_SAVINGS_GOALS;
+      setSavingsGoals(nextSavings);
 
       const parsedCustomCats = safeJson(storedCustomCats, [] as CategoryDefinition[]);
-      setCustomCategories(Array.isArray(parsedCustomCats) ? parsedCustomCats : []);
+      const nextCustomCats = Array.isArray(parsedCustomCats) ? parsedCustomCats : [];
+      setCustomCategories(nextCustomCats);
 
       const parsedRecurring = safeJson(storedRecurring, INITIAL_RECURRING_RULES);
-      setRecurringRules(Array.isArray(parsedRecurring) ? parsedRecurring : INITIAL_RECURRING_RULES);
+      const nextRecurring = Array.isArray(parsedRecurring) ? parsedRecurring : INITIAL_RECURRING_RULES;
+      setRecurringRules(nextRecurring);
 
       const parsedCurrency = safeJson(storedCurrency, CURRENCIES[0]);
-      setCurrencyState(parsedCurrency && parsedCurrency.code ? parsedCurrency : CURRENCIES[0]);
+      const nextCurrency = parsedCurrency && parsedCurrency.code ? parsedCurrency : CURRENCIES[0];
+      setCurrencyState(nextCurrency);
 
+      let nextProfile = DEFAULT_USER_PROFILE;
       if (storedProfile) {
         const parsed = safeJson<Partial<UserProfile> | null>(storedProfile, null);
-        if (!parsed || parsed.name === 'Carlic Bolomboy' || parsed.email === 'carlic@gmai.com') {
-          setUserProfileState(DEFAULT_USER_PROFILE);
-        } else {
+        if (parsed && parsed.name !== 'Carlic Bolomboy' && parsed.email !== 'carlic@gmai.com') {
           const sanitizedSubtitle =
             !parsed.greetingSubtitle || parsed.greetingSubtitle === LEGACY_SUBTITLE
               ? DEFAULT_USER_PROFILE.greetingSubtitle
               : parsed.greetingSubtitle;
-          setUserProfileState({
+          nextProfile = {
             ...DEFAULT_USER_PROFILE,
             ...parsed,
             greetingSubtitle: sanitizedSubtitle,
-          });
+          };
         }
-      } else {
-        setUserProfileState(DEFAULT_USER_PROFILE);
       }
+      setUserProfileState(nextProfile);
 
+      let nextCards = INITIAL_CARDS;
       const storedCards = localStorage.getItem(STORAGE_KEYS.CARDS);
       if (storedCards !== null) {
         const parsed = safeJson<unknown>(storedCards, null);
         if (Array.isArray(parsed)) {
-          const sanitized = parsed.filter(
+          nextCards = parsed.filter(
             (c: any) =>
               c &&
               typeof c.name === 'string' &&
@@ -498,13 +398,21 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
               typeof c.cardNumber === 'string' &&
               validateCardNumber(c.cardNumber).isValid
           );
-          setCards(sanitized);
-        } else {
-          setCards(INITIAL_CARDS);
         }
-      } else {
-        setCards(INITIAL_CARDS);
       }
+      setCards(nextCards);
+
+      lastSavedRefs.current = {
+        [STORAGE_KEYS.TRANSACTIONS]: nextTx,
+        [STORAGE_KEYS.BUDGETS]: nextBudgets,
+        [STORAGE_KEYS.ACCOUNTS]: nextAccounts,
+        [STORAGE_KEYS.SAVINGS_GOALS]: nextSavings,
+        [STORAGE_KEYS.CUSTOM_CATEGORIES]: nextCustomCats,
+        [STORAGE_KEYS.RECURRING_RULES]: nextRecurring,
+        [STORAGE_KEYS.CURRENCY]: nextCurrency,
+        [STORAGE_KEYS.PROFILE]: nextProfile,
+        [STORAGE_KEYS.CARDS]: nextCards,
+      };
 
       const storedPrivacy = localStorage.getItem(STORAGE_KEYS.PRIVACY);
       setIsPrivacyMode(storedPrivacy === 'true');
@@ -529,6 +437,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
       setStorageStats(calculateLocalStorageUsage());
     } catch {
+      lastSavedRefs.current = {};
       setTransactions(INITIAL_TRANSACTIONS);
       setBudgetGoals(INITIAL_BUDGET_GOALS);
       setAccounts(INITIAL_ACCOUNTS);
@@ -558,11 +467,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   const isFirstLoad = useRef(true);
 
-  // Debounced LocalStorage sync with quota error notification
+  // Debounced LocalStorage sync (dirty-key check avoids re-serializing unchanged slices)
   useEffect(() => {
     if (!isInitialized) return;
     if (isFirstLoad.current) {
       isFirstLoad.current = false;
+      lastSavedRefs.current = {
+        [STORAGE_KEYS.TRANSACTIONS]: transactions,
+        [STORAGE_KEYS.BUDGETS]: budgetGoals,
+        [STORAGE_KEYS.ACCOUNTS]: accounts,
+        [STORAGE_KEYS.SAVINGS_GOALS]: savingsGoals,
+        [STORAGE_KEYS.CUSTOM_CATEGORIES]: customCategories,
+        [STORAGE_KEYS.RECURRING_RULES]: recurringRules,
+        [STORAGE_KEYS.CURRENCY]: currency,
+        [STORAGE_KEYS.PROFILE]: userProfile,
+        [STORAGE_KEYS.CARDS]: cards,
+      };
       return;
     }
 
@@ -581,11 +501,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         ];
         let changed = false;
         for (const [key, val] of entries) {
+          if (Object.is(lastSavedRefs.current[key], val)) {
+            continue;
+          }
           const serialized = JSON.stringify(val);
           if (localStorage.getItem(key) !== serialized) {
             localStorage.setItem(key, serialized);
             changed = true;
           }
+          lastSavedRefs.current[key] = val;
         }
         if (changed) {
           setStorageStats(calculateLocalStorageUsage());
@@ -716,10 +640,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setHasCompletedOnboarding(true);
   }, []);
 
-  // Combined categories (built-in + custom)
+  // Combined categories (built-in + custom) & O(1) lookup map
   const allCategories = useMemo(
     () => [...CATEGORIES, ...customCategories],
     [customCategories]
+  );
+
+  const categoryByLowerNameMap = useMemo(
+    () => new Map(allCategories.map((c) => [c.name.trim().toLowerCase(), c])),
+    [allCategories]
   );
 
   // Update profile handler
@@ -762,21 +691,69 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     return transactions.filter((tx) => tx.date?.startsWith(selectedMonth));
   }, [transactions, selectedMonth]);
 
-  // Computed live category spent map for the selected period (excluding transfers, case-insensitive)
-  const { categorySpentMap, categorySpentLowerMap } = useMemo(() => {
+  // Single-pass period-scoped Money In / Money Out + Category Spending Breakdown
+  const {
+    totalIncome,
+    totalExpense,
+    categorySpentMap,
+    categorySpentLowerMap,
+    spendingByCategory,
+  } = useMemo(() => {
+    let periodIncome = 0;
+    let periodExpense = 0;
     const map: Record<string, number> = {};
     const lowerMap: Record<string, number> = {};
+    const catStats = new Map<
+      string,
+      { displayName: string; amount: number; count: number; color?: string }
+    >();
+
     for (const tx of monthTransactions) {
-      if (tx.type === 'expense') {
+      if (tx.type === 'income') {
+        periodIncome += tx.amount;
+      } else if (tx.type === 'expense') {
+        periodExpense += tx.amount;
         const key = tx.category.trim().toLowerCase();
         lowerMap[key] = (lowerMap[key] || 0) + tx.amount;
-        const matchedCat = allCategories.find((c) => c.name.trim().toLowerCase() === key);
-        const canonicalName = matchedCat?.name || tx.category.trim();
+
+        const catDef = categoryByLowerNameMap.get(key);
+        const canonicalName = catDef?.name || tx.category.trim();
         map[canonicalName] = (map[canonicalName] || 0) + tx.amount;
+
+        const existing = catStats.get(key);
+        if (existing) {
+          existing.amount += tx.amount;
+          existing.count += 1;
+        } else {
+          catStats.set(key, {
+            displayName: canonicalName,
+            amount: tx.amount,
+            count: 1,
+            color: catDef?.color,
+          });
+        }
       }
     }
-    return { categorySpentMap: map, categorySpentLowerMap: lowerMap };
-  }, [monthTransactions, allCategories]);
+
+    const totalExp = periodExpense > 0 ? periodExpense : 1;
+    const sortedBreakdown = Array.from(catStats.values())
+      .map((data) => ({
+        name: data.displayName,
+        amount: data.amount,
+        percentage: Math.round((data.amount / totalExp) * 100),
+        color: data.color || '#64748b',
+        count: data.count,
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
+    return {
+      totalIncome: periodIncome,
+      totalExpense: periodExpense,
+      categorySpentMap: map,
+      categorySpentLowerMap: lowerMap,
+      spendingByCategory: sortedBreakdown,
+    };
+  }, [monthTransactions, categoryByLowerNameMap]);
 
   // Synchronize currentSpent in budgetGoals dynamically (case-insensitive match)
   const liveBudgetGoals = useMemo(() => {
@@ -786,17 +763,28 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [budgetGoals, categorySpentLowerMap]);
 
-  // Account live balances (all-time)
-  const accountBalances = useMemo(() => {
+  // Single-pass account live balances & all-time Net Worth
+  const { accountBalances, netBalance } = useMemo(() => {
     const map: Record<string, number> = {};
+    let net = 0;
+
     for (const acc of accounts) {
       map[acc.id] = acc.openingBalance;
+      net += acc.openingBalance;
     }
+
     for (const tx of transactions) {
-      if (tx.type === 'income' && tx.accountId && tx.accountId in map) {
-        map[tx.accountId] += tx.amount;
-      } else if (tx.type === 'expense' && tx.accountId && tx.accountId in map) {
-        map[tx.accountId] -= tx.amount;
+      if (tx.type === 'income') {
+        if (tx.accountId && tx.accountId in map) {
+          map[tx.accountId] += tx.amount;
+        }
+        // Always include non-transfer income in net worth (even if accountId is missing/removed)
+        net += tx.amount;
+      } else if (tx.type === 'expense') {
+        if (tx.accountId && tx.accountId in map) {
+          map[tx.accountId] -= tx.amount;
+        }
+        net -= tx.amount;
       } else if (tx.type === 'transfer') {
         if (tx.accountId && tx.accountId in map) {
           map[tx.accountId] -= tx.amount;
@@ -806,42 +794,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         }
       }
     }
-    return map;
+
+    return { accountBalances: map, netBalance: net };
   }, [accounts, transactions]);
-
-  // Period-scoped Money In / Money Out + All-Time Net Worth
-  const { totalIncome, totalExpense, netBalance } = useMemo(() => {
-    let periodIncome = 0;
-    let periodExpense = 0;
-    for (const tx of monthTransactions) {
-      if (tx.type === 'income') periodIncome += tx.amount;
-      else if (tx.type === 'expense') periodExpense += tx.amount;
-    }
-
-    let net = 0;
-    if (accounts.length > 0) {
-      net = Object.values(accountBalances).reduce((sum, val) => sum + val, 0);
-      // Include non-transfer transactions whose accountId is missing or was removed so Net Worth never drops silently
-      for (const tx of transactions) {
-        const hasValidAccount = tx.accountId && tx.accountId in accountBalances;
-        if (!hasValidAccount) {
-          if (tx.type === 'income') net += tx.amount;
-          else if (tx.type === 'expense') net -= tx.amount;
-        }
-      }
-    } else {
-      for (const tx of transactions) {
-        if (tx.type === 'income') net += tx.amount;
-        else if (tx.type === 'expense') net -= tx.amount;
-      }
-    }
-
-    return {
-      totalIncome: periodIncome,
-      totalExpense: periodExpense,
-      netBalance: net,
-    };
-  }, [monthTransactions, accounts.length, accountBalances, transactions]);
 
   // Previous month comparison
   const previousMonthComparison = useMemo<MonthComparison>(() => {
@@ -876,64 +831,38 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     };
   }, [selectedMonth, transactions, totalIncome, totalExpense]);
 
-  // Last 6 months cashflow series (Income vs Expense)
+  // Single-pass last 6 months cashflow series (Income vs Expense)
   const monthlyCashflowSeries = useMemo<MonthlyCashflowPoint[]>(() => {
     const today = new Date();
     const series: MonthlyCashflowPoint[] = [];
+    const byMonth = new Map<string, MonthlyCashflowPoint>();
 
     for (let i = 5; i >= 0; i--) {
       const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
       const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const label = d.toLocaleDateString('en-US', { month: 'short' });
-      let income = 0;
-      let expense = 0;
-      for (const tx of transactions) {
-        if (tx.date?.startsWith(ym)) {
-          if (tx.type === 'income') income += tx.amount;
-          else if (tx.type === 'expense') expense += tx.amount;
-        }
-      }
-      series.push({ month: ym, label, income, expense, net: income - expense });
+      const point: MonthlyCashflowPoint = { month: ym, label, income: 0, expense: 0, net: 0 };
+      series.push(point);
+      byMonth.set(ym, point);
     }
+
+    for (const tx of transactions) {
+      if (!tx.date || tx.date.length < 7) continue;
+      const point = byMonth.get(tx.date.slice(0, 7));
+      if (!point) continue;
+      if (tx.type === 'income') {
+        point.income += tx.amount;
+      } else if (tx.type === 'expense') {
+        point.expense += tx.amount;
+      }
+    }
+
+    for (const point of series) {
+      point.net = point.income - point.expense;
+    }
+
     return series;
   }, [transactions]);
-
-  // Aggregated spending for pie charts & tables (period-scoped, case-insensitive)
-  const spendingByCategory = useMemo(() => {
-    const totalExp = totalExpense > 0 ? totalExpense : 1;
-    const catMap: Record<string, { displayName: string; amount: number; count: number; color?: string }> = {};
-
-    for (const tx of monthTransactions) {
-      if (tx.type === 'expense') {
-        const key = tx.category.trim().toLowerCase();
-        const catDef = allCategories.find((c) => c.name.trim().toLowerCase() === key);
-        if (!catMap[key]) {
-          catMap[key] = {
-            displayName: catDef?.name || tx.category.trim(),
-            amount: 0,
-            count: 0,
-            color: catDef?.color,
-          };
-        }
-        catMap[key].amount += tx.amount;
-        catMap[key].count += 1;
-      }
-    }
-
-    return Object.values(catMap)
-      .map((data) => {
-        const color = data.color || '#64748b';
-        const percentage = Math.round((data.amount / totalExp) * 100);
-        return {
-          name: data.displayName,
-          amount: data.amount,
-          percentage,
-          color,
-          count: data.count,
-        };
-      })
-      .sort((a, b) => b.amount - a.amount);
-  }, [monthTransactions, totalExpense, allCategories]);
 
   const formatToastMoney = useCallback(
     (amount: number, decimals = 2) => {
@@ -1864,11 +1793,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       'To Account',
       'Note',
     ].join(',');
+    const accountNameById = new Map(accounts.map((a) => [a.id, a.name]));
     const rows = transactions.map((tx) => {
-      const accName = accounts.find((a) => a.id === tx.accountId)?.name || '';
-      const toAccName = tx.toAccountId
-        ? accounts.find((a) => a.id === tx.toAccountId)?.name || ''
-        : '';
+      const accName = tx.accountId ? accountNameById.get(tx.accountId) || '' : '';
+      const toAccName = tx.toAccountId ? accountNameById.get(tx.toAccountId) || '' : '';
       const typeLabel =
         tx.type === 'income' ? 'Money In' : tx.type === 'transfer' ? 'Transfer' : 'Money Out';
       return [
@@ -1889,7 +1817,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     (jsonString: string) => {
       try {
         const raw = JSON.parse(jsonString);
-        const parsedResult = backupSchema.safeParse(raw);
+        const parsedResult = validateBackupPayload(raw);
         if (!parsedResult.success) {
           showToast({
             title: 'Import failed',
@@ -1988,10 +1916,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       }
 
       const defaultAccId = accounts[0]?.id;
+      const accountIdByLowerName = new Map(
+        accounts.map((a) => [a.name.trim().toLowerCase(), a.id])
+      );
       const resolveAccountId = (name?: string) => {
         if (!name) return undefined;
-        const lower = name.trim().toLowerCase();
-        return accounts.find((a) => a.name.trim().toLowerCase() === lower)?.id;
+        return accountIdByLowerName.get(name.trim().toLowerCase());
       };
 
       const newTxs: Transaction[] = result.transactions.map((row, idx) => {

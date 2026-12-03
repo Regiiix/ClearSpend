@@ -17,6 +17,14 @@ import { useFinance } from '@/context/FinanceContext';
 import { useTheme } from '@/context/ThemeContext';
 import { cn } from '@/lib/utils';
 
+const NAV_LINKS = [
+  { name: 'Dashboard', label: 'Dashboard', href: '/', icon: LayoutGrid },
+  { name: 'Transactions', label: 'Ledger', href: '/transactions', icon: Receipt },
+  { name: 'Budget Goals', label: 'Budget', href: '/budget', icon: PieChart },
+  { name: 'Savings Goals', label: 'Savings', href: '/savings', icon: PiggyBank },
+  { name: 'Settings', label: 'Settings', href: '/settings', icon: Settings },
+];
+
 export const Sidebar = memo(function Sidebar() {
   const pathname = usePathname();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
@@ -27,14 +35,6 @@ export const Sidebar = memo(function Sidebar() {
   useEffect(() => {
     setPendingHref(null);
   }, [pathname]);
-
-  const NAV_LINKS = [
-    { name: 'Dashboard', label: 'Dashboard', href: '/', icon: LayoutGrid },
-    { name: 'Transactions', label: 'Ledger', href: '/transactions', icon: Receipt },
-    { name: 'Budget Goals', label: 'Budget', href: '/budget', icon: PieChart },
-    { name: 'Savings Goals', label: 'Savings', href: '/savings', icon: PiggyBank },
-    { name: 'Settings', label: 'Settings', href: '/settings', icon: Settings },
-  ];
 
   const initials = userProfile.name
     .split(' ')

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, startTransition } from 'react';
 import { Search, X, SlidersHorizontal, RotateCcw } from 'lucide-react';
 import { FilterOptions, SortOrder } from '@/lib/types';
 import { useFinance } from '@/context/FinanceContext';
@@ -97,8 +97,10 @@ export function TransactionFilters({ filters, setFilters }: TransactionFiltersPr
             value={filters.search}
             onChange={(e) => {
               const val = e.target.value;
-              setSearchQuery(val);
               setFilters((prev) => ({ ...prev, search: val }));
+              startTransition(() => {
+                setSearchQuery(val);
+              });
             }}
             className="w-full pl-10 pr-11 py-2.5 bg-background border border-input rounded-2xl text-sm placeholder:text-muted-foreground/60 text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
             aria-label="Search transactions"

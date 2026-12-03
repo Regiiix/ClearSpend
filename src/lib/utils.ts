@@ -22,41 +22,70 @@ export function isValidCalendarDate(iso: string): boolean {
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
 }
 
+const NUMBER_FORMATTERS = new Map<number, Intl.NumberFormat>();
+const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
+const FORMATTED_DATE_CACHE = new Map<string, string>();
+const DATE_CACHE_LIMIT = 1000;
+
+const BUILTIN_CATEGORY_MAP = new Map<string, CategoryDefinition>();
+for (const cat of CATEGORIES) {
+  BUILTIN_CATEGORY_MAP.set(cat.name.toLowerCase(), cat);
+  BUILTIN_CATEGORY_MAP.set(cat.id.toLowerCase(), cat);
+}
+
 export function formatCurrency(
   amount: number,
   currencySymbol = '₱',
   decimals = 2
 ): string {
-  const formatted = Math.abs(amount).toLocaleString('en-US', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  let formatter = NUMBER_FORMATTERS.get(decimals);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    NUMBER_FORMATTERS.set(decimals, formatter);
+  }
 
-  return `${currencySymbol}${formatted}`;
+  return `${currencySymbol}${formatter.format(Math.abs(amount))}`;
 }
 
 export function formatDate(dateStr: string): string {
   if (!dateStr) return '';
+  const cached = FORMATTED_DATE_CACHE.get(dateStr);
+  if (cached !== undefined) return cached;
+
   const [year, month, day] = dateStr.split('-').map(Number);
   if (!year || !month || !day) return dateStr;
 
   const date = new Date(year, month - 1, day);
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  const formatted = DATE_FORMATTER.format(date);
+
+  if (FORMATTED_DATE_CACHE.size >= DATE_CACHE_LIMIT) {
+    FORMATTED_DATE_CACHE.clear();
+  }
+  FORMATTED_DATE_CACHE.set(dateStr, formatted);
+  return formatted;
 }
 
 export function getCategoryDetails(
   name: string,
   extraCategories: CategoryDefinition[] = []
 ): CategoryDefinition {
-  const pool = extraCategories.length > 0 ? [...CATEGORIES, ...extraCategories] : CATEGORIES;
-  const found = pool.find(
-    (c) => c.name.toLowerCase() === name.toLowerCase() || c.id === name.toLowerCase()
-  );
-  if (found) return found;
+  const lower = name.toLowerCase();
+  const builtIn = BUILTIN_CATEGORY_MAP.get(lower);
+  if (builtIn) return builtIn;
+
+  if (extraCategories.length > 0) {
+    const custom = extraCategories.find(
+      (c) => c.name.toLowerCase() === lower || c.id.toLowerCase() === lower
+    );
+    if (custom) return custom;
+  }
 
   return {
     id: 'other',

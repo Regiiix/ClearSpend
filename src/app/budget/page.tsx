@@ -1,13 +1,21 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { useFinance } from '@/context/FinanceContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
 import { BudgetProgressBar } from '@/components/budget/BudgetProgressBar';
-import { BudgetModal } from '@/components/budget/BudgetModal';
-import { RecurringModal } from '@/components/budget/RecurringModal';
 import { BudgetGoal, RecurringRule } from '@/lib/types';
 import { formatCurrency, formatDate, getLocalTodayISO } from '@/lib/utils';
+
+const BudgetModal = dynamic(
+  () => import('@/components/budget/BudgetModal').then((m) => m.BudgetModal),
+  { ssr: false }
+);
+const RecurringModal = dynamic(
+  () => import('@/components/budget/RecurringModal').then((m) => m.RecurringModal),
+  { ssr: false }
+);
 import {
   PlusCircle,
   Target,
@@ -64,26 +72,29 @@ export default function BudgetPage() {
     setIsModalOpen(true);
   };
 
-  const handleEdit = (goal: BudgetGoal) => {
+  const handleEdit = useCallback((goal: BudgetGoal) => {
     setEditingGoal(goal);
     setIsModalOpen(true);
-  };
+  }, []);
 
-  const handleDeleteWithConfirmation = (goal: BudgetGoal) => {
-    const capDisplay = isPrivacyMode
-      ? `${currency.symbol}••••••`
-      : formatCurrency(goal.limitAmount, currency.symbol);
-    confirmAction({
-      title: 'Remove Budget Target?',
-      description: `Are you sure you want to delete the spending cap of ${capDisplay} for ${goal.category}?`,
-      confirmLabel: 'Remove Target',
-      cancelLabel: 'Keep Target',
-      isDestructive: true,
-      onConfirm: () => {
-        deleteBudgetGoal(goal.id);
-      },
-    });
-  };
+  const handleDeleteWithConfirmation = useCallback(
+    (goal: BudgetGoal) => {
+      const capDisplay = isPrivacyMode
+        ? `${currency.symbol}••••••`
+        : formatCurrency(goal.limitAmount, currency.symbol);
+      confirmAction({
+        title: 'Remove Budget Target?',
+        description: `Are you sure you want to delete the spending cap of ${capDisplay} for ${goal.category}?`,
+        confirmLabel: 'Remove Target',
+        cancelLabel: 'Keep Target',
+        isDestructive: true,
+        onConfirm: () => {
+          deleteBudgetGoal(goal.id);
+        },
+      });
+    },
+    [isPrivacyMode, currency.symbol, confirmAction, deleteBudgetGoal]
+  );
 
   const handleDeleteRule = (rule: RecurringRule) => {
     confirmAction({
@@ -505,16 +516,20 @@ export default function BudgetPage() {
       )}
 
       {/* Modals */}
-      <BudgetModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        editingGoal={editingGoal}
-      />
-      <RecurringModal
-        isOpen={isRecurringOpen}
-        onClose={() => setIsRecurringOpen(false)}
-        editingRule={editingRule}
-      />
+      {isModalOpen ? (
+        <BudgetModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          editingGoal={editingGoal}
+        />
+      ) : null}
+      {isRecurringOpen ? (
+        <RecurringModal
+          isOpen={isRecurringOpen}
+          onClose={() => setIsRecurringOpen(false)}
+          editingRule={editingRule}
+        />
+      ) : null}
     </div>
   );
 }

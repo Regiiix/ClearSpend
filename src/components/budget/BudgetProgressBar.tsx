@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { memo } from 'react';
 import { BudgetGoal } from '@/lib/types';
 import { formatCurrency, getCategoryDetails, cn } from '@/lib/utils';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
@@ -13,7 +13,7 @@ interface BudgetProgressBarProps {
   onDelete: (goal: BudgetGoal) => void;
 }
 
-export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarProps) {
+export const BudgetProgressBar = memo(function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarProps) {
   const { currency, isPrivacyMode, customCategories } = useFinance();
   const cat = getCategoryDetails(goal.category, customCategories);
 
@@ -143,4 +143,4 @@ export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarP
       </div>
     </article>
   );
-}
+});

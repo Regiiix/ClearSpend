@@ -37,7 +37,6 @@ function buildTrajectorySeries(
     return [];
   }
 
-  const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
   const today = new Date();
 
   if (period === 'Weekly') {
@@ -48,9 +47,14 @@ function buildTrajectorySeries(
     const startISO = getLocalTodayISO(startWindow);
 
     let running = openingBalanceTotal;
-    for (const tx of sorted) {
+    const dayNetByISO = new Map<string, number>();
+
+    for (const tx of transactions) {
+      const delta = getTxDelta(tx);
       if (tx.date < startISO) {
-        running += getTxDelta(tx);
+        running += delta;
+      } else {
+        dayNetByISO.set(tx.date, (dayNetByISO.get(tx.date) || 0) + delta);
       }
     }
 
@@ -58,12 +62,7 @@ function buildTrajectorySeries(
       const d = new Date(today);
       d.setDate(today.getDate() - i);
       const iso = getLocalTodayISO(d);
-      let dayNet = 0;
-      for (const tx of sorted) {
-        if (tx.date === iso) {
-          dayNet += getTxDelta(tx);
-        }
-      }
+      const dayNet = dayNetByISO.get(iso) || 0;
       running += dayNet;
       days.push({ name: dayFormatter.format(d), value: running, netChange: dayNet });
     }
@@ -83,7 +82,7 @@ function buildTrajectorySeries(
       { name: 'Days 22–31', min: 22, max: 31, net: 0 },
     ];
 
-    for (const tx of sorted) {
+    for (const tx of transactions) {
       const delta = getTxDelta(tx);
       if (tx.date < `${monthPrefix}-01`) {
         running += delta;
@@ -106,7 +105,7 @@ function buildTrajectorySeries(
   let running = openingBalanceTotal;
   const monthNets = new Array(12).fill(0);
 
-  for (const tx of sorted) {
+  for (const tx of transactions) {
     const delta = getTxDelta(tx);
     if (tx.date < `${currentYear}-01-01`) {
       running += delta;

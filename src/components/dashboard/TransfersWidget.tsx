@@ -1,19 +1,31 @@
 'use client';
 
-import React, { memo } from 'react';
+import React, { memo, useMemo } from 'react';
 import Link from 'next/link';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { Transaction } from '@/lib/types';
 import { ArrowRight, Edit3, PlusCircle, Receipt } from 'lucide-react';
 
 export const TransfersWidget = memo(function TransfersWidget() {
   const { transactions, openAddModal, currency, isPrivacyMode } = useFinance();
   const { showToast } = useToast();
 
-  const recentTransactions = [...transactions]
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 4);
+  // Single O(N) pass maintaining a 4-item descending date buffer instead of sorting all transactions
+  const recentTransactions = useMemo(() => {
+    const top: Transaction[] = [];
+    for (const tx of transactions) {
+      if (top.length < 4) {
+        top.push(tx);
+        top.sort((a, b) => b.date.localeCompare(a.date));
+      } else if (tx.date.localeCompare(top[3].date) > 0) {
+        top[3] = tx;
+        top.sort((a, b) => b.date.localeCompare(a.date));
+      }
+    }
+    return top;
+  }, [transactions]);
 
   return (
     <article className="p-6 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex flex-col justify-between h-full">

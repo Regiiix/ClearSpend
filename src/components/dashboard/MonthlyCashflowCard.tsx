@@ -12,6 +12,33 @@ import { useFinance } from '@/context/FinanceContext';
 import { formatCurrency } from '@/lib/utils';
 import { BarChart3, Table2 } from 'lucide-react';
 
+interface CashflowTooltipProps {
+  active?: boolean;
+  payload?: Array<{ payload: { month: string; income: number; expense: number } }>;
+  formatValue: (val: number) => string;
+}
+
+function CashflowTooltip({ active, payload, formatValue }: CashflowTooltipProps) {
+  if (active && payload && payload.length) {
+    const row = payload[0].payload;
+    return (
+      <div
+        role="tooltip"
+        className="p-3 rounded-2xl bg-card/95 backdrop-blur-md border border-border shadow-xl text-xs space-y-1"
+      >
+        <p className="font-bold text-foreground">{row.month}</p>
+        <p className="text-[#226E3F] dark:text-[#7CE0A1] font-semibold tabular-nums">
+          Money In: {formatValue(row.income)}
+        </p>
+        <p className="text-[#B83838] dark:text-[#F3989B] font-semibold tabular-nums">
+          Money Out: {formatValue(row.expense)}
+        </p>
+      </div>
+    );
+  }
+  return null;
+}
+
 export const MonthlyCashflowCard = memo(function MonthlyCashflowCard() {
   const { monthlyCashflowSeries, currency, isPrivacyMode } = useFinance();
   const [viewMode, setViewMode] = useState<'chart' | 'table'>('chart');
@@ -111,26 +138,7 @@ export const MonthlyCashflowCard = memo(function MonthlyCashflowCard() {
                 />
                 <Tooltip
                   cursor={{ fill: 'rgb(var(--foreground) / 0.06)' }}
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      const row = payload[0].payload;
-                      return (
-                        <div
-                          role="tooltip"
-                          className="p-3 rounded-2xl bg-card/95 backdrop-blur-md border border-border shadow-xl text-xs space-y-1"
-                        >
-                          <p className="font-bold text-foreground">{row.month}</p>
-                          <p className="text-[#226E3F] dark:text-[#7CE0A1] font-semibold tabular-nums">
-                            Money In: {maskOrFormat(row.income)}
-                          </p>
-                          <p className="text-[#B83838] dark:text-[#F3989B] font-semibold tabular-nums">
-                            Money Out: {maskOrFormat(row.expense)}
-                          </p>
-                        </div>
-                      );
-                    }
-                    return null;
-                  }}
+                  content={<CashflowTooltip formatValue={maskOrFormat} />}
                 />
                 <Bar dataKey="income" fill="rgb(var(--income-text))" radius={[6, 6, 0, 0]} isAnimationActive={false} />
                 <Bar dataKey="expense" fill="rgb(var(--expense-text))" radius={[6, 6, 0, 0]} isAnimationActive={false} />

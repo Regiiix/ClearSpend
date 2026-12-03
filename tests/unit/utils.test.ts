@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { formatCurrency, formatDate, getCategoryDetails, generateId } from '@/lib/utils';
+import { validateBackupPayload } from '@/lib/backupValidation';
 
 describe('utils: formatCurrency', () => {
   it('formats amount with default Philippine Peso symbol', () => {
@@ -57,5 +58,86 @@ describe('utils: generateId', () => {
     expect(id1).toBeTruthy();
     expect(id2).toBeTruthy();
     expect(id1).not.toBe(id2);
+  });
+});
+
+describe('utils: cached formatters and custom categories', () => {
+  it('returns consistent cached dates and respects decimal precision', () => {
+    expect(formatCurrency(1234.5, '$', 0)).toBe('$1,235');
+    expect(formatCurrency(1234.5, '$', 2)).toBe('$1,234.50');
+    const first = formatDate('2026-12-03');
+    const second = formatDate('2026-12-03');
+    expect(first).toBe(second);
+  });
+
+  it('resolves custom categories case-insensitively by name or id', () => {
+    const custom = [
+      { id: 'pet-care', name: 'Pet Care', type: 'expense' as const, icon: 'PawPrint', color: '#315446' },
+    ];
+    expect(getCategoryDetails('pet care', custom).icon).toBe('PawPrint');
+    expect(getCategoryDetails('pet-care', custom).name).toBe('Pet Care');
+  });
+});
+
+describe('backupValidation: validateBackupPayload', () => {
+  it('accepts valid backup payloads across all slices', () => {
+    const result = validateBackupPayload({
+      transactions: [
+        {
+          id: 'tx-1',
+          type: 'expense',
+          amount: 250,
+          category: 'Groceries',
+          date: '2026-12-03',
+          note: 'Market',
+        },
+      ],
+      budgetGoals: [{ id: 'b-1', category: 'Groceries', limitAmount: 5000 }],
+      accounts: [{ id: 'acc-1', name: 'Cash', type: 'cash', openingBalance: 1000 }],
+      savingsGoals: [{ id: 's-1', name: 'Emergency', targetAmount: 10000, currentAmount: 500 }],
+      customCategories: [
+        { id: 'c-1', name: 'Pets', type: 'expense', icon: 'PawPrint', color: '#315446' },
+      ],
+      recurringRules: [
+        {
+          id: 'r-1',
+          title: 'Rent',
+          type: 'expense',
+          amount: 8000,
+          category: 'Housing & Rent',
+          frequency: 'monthly',
+          nextDueDate: '2026-12-01',
+          active: true,
+        },
+      ],
+      currency: { code: 'PHP', symbol: '₱', name: 'Philippine Peso' },
+      userProfile: { name: 'Alex' },
+      cards: [{ id: 'card-1', name: 'ALEX', cardNumber: '4532 1122 3344 5566', colorScheme: 'sage' }],
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.transactions).toHaveLength(1);
+      expect(result.data.currency?.code).toBe('PHP');
+    }
+  });
+
+  it('rejects non-objects, invalid amounts, and malformed dates', () => {
+    expect(validateBackupPayload(null).success).toBe(false);
+    expect(validateBackupPayload([]).success).toBe(false);
+    expect(
+      validateBackupPayload({
+        transactions: [
+          { id: 'tx-1', type: 'expense', amount: -10, category: 'Groceries', date: '2026-12-03' },
+        ],
+      }).success
+    ).toBe(false);
+    expect(
+      validateBackupPayload({
+        transactions: [
+          { id: 'tx-1', type: 'expense', amount: 10, category: 'Groceries', date: '12/03/2026' },
+        ],
+      }).success
+    ).toBe(false);
   });
 });

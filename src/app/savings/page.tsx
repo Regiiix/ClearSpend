@@ -327,11 +327,13 @@ export default function SavingsPage() {
         </div>
       )}
 
-      <SavingsGoalModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        editingGoal={editingGoal}
-      />
+      {isModalOpen ? (
+        <SavingsGoalModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          editingGoal={editingGoal}
+        />
+      ) : null}
     </div>
   );
 }

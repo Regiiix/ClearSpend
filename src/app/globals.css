@@ -139,6 +139,24 @@
   .dark .cs-cat-icon {
     color: var(--cs-icon-dark, var(--cs-icon));
   }
+
+  /* Deferred layout/paint for below-the-fold sections and long lists */
+  .cs-below-fold-section {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 380px;
+  }
+
+  .cs-deferred-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 78px;
+  }
+}
+
+@supports not (content-visibility: auto) {
+  .cs-below-fold-section,
+  .cs-deferred-row {
+    contain: layout style paint;
+  }
 }
 
 /* Lightweight entrance animations for animate-in utility classes */

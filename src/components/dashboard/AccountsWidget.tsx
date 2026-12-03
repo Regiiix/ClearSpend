@@ -1,12 +1,20 @@
 'use client';
 
 import React, { useState, memo } from 'react';
+import dynamic from 'next/dynamic';
 import { useFinance } from '@/context/FinanceContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
 import { Account, AccountType } from '@/lib/types';
 import { formatCurrency } from '@/lib/utils';
-import { AccountModal } from '@/components/modals/AccountModal';
-import { TransferModal } from '@/components/modals/TransferModal';
+
+const AccountModal = dynamic(
+  () => import('@/components/modals/AccountModal').then((m) => m.AccountModal),
+  { ssr: false }
+);
+const TransferModal = dynamic(
+  () => import('@/components/modals/TransferModal').then((m) => m.TransferModal),
+  { ssr: false }
+);
 import {
   Plus,
   ArrowLeftRight,
@@ -178,15 +186,19 @@ export const AccountsWidget = memo(function AccountsWidget() {
         </div>
       )}
 
-      <AccountModal
-        isOpen={isAccountModalOpen}
-        onClose={() => setIsAccountModalOpen(false)}
-        editingAccount={editingAccount}
-      />
-      <TransferModal
-        isOpen={isTransferOpen}
-        onClose={() => setIsTransferOpen(false)}
-      />
+      {isAccountModalOpen ? (
+        <AccountModal
+          isOpen={isAccountModalOpen}
+          onClose={() => setIsAccountModalOpen(false)}
+          editingAccount={editingAccount}
+        />
+      ) : null}
+      {isTransferOpen ? (
+        <TransferModal
+          isOpen={isTransferOpen}
+          onClose={() => setIsTransferOpen(false)}
+        />
+      ) : null}
     </article>
   );
 });

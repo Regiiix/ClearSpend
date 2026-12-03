@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { useFinance } from '@/context/FinanceContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
@@ -48,12 +48,12 @@ export default function DashboardPage() {
   } = useFinance();
   const { confirmAction } = useConfirmation();
 
-  const showBackupReminder = (() => {
+  const showBackupReminder = useMemo(() => {
     if (isDemoMode || transactions.length === 0) return false;
     if (!lastBackupAt) return true;
     const ageDays = (Date.now() - new Date(lastBackupAt).getTime()) / (1000 * 60 * 60 * 24);
     return ageDays >= 14;
-  })();
+  }, [isDemoMode, transactions.length, lastBackupAt]);
 
   const handleExitDemoMode = () => {
     confirmAction({
@@ -68,7 +68,7 @@ export default function DashboardPage() {
   };
 
   // Period options sorted oldest -> newest for intuitive < / > navigation
-  const orderedMonths = [...availableMonths].reverse();
+  const orderedMonths = useMemo(() => [...availableMonths].reverse(), [availableMonths]);
   const periodIdx = orderedMonths.indexOf(selectedMonth);
   const canStepPrev = selectedMonth === 'all' ? orderedMonths.length > 0 : periodIdx > 0;
   const canStepNext =
@@ -233,7 +233,7 @@ export default function DashboardPage() {
       {/* Unified Insights + Budget & Savings Snapshot */}
       <section
         aria-label="Insights, Budget, and Savings"
-        className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 items-start"
+        className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 items-start cs-below-fold-section"
       >
         <div className="lg:col-span-2">
           <InsightsCard />

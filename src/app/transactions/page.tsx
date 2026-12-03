@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, useDeferredValue, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useFinance } from '@/context/FinanceContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
@@ -29,10 +29,13 @@ function getDayGroupLabel(dateISO: string, todayISO: string, yesterdayISO: strin
   return formatDate(dateISO);
 }
 
+const PAGE_SIZE = 60;
+
 function TransactionsPageContent() {
   const searchParams = useSearchParams();
   const {
     transactions,
+    accounts,
     currency,
     openAddModal,
     deleteTransaction,
@@ -72,6 +75,13 @@ function TransactionsPageContent() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkCategory, setBulkCategory] = useState<string>('');
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
+
+  const deferredFilters = useDeferredValue(filters);
+
+  useEffect(() => {
+    setVisibleLimit(PAGE_SIZE);
+  }, [deferredFilters]);
 
   // Sync URL query params
   useEffect(() => {
@@ -118,61 +128,61 @@ function TransactionsPageContent() {
     };
   }, [isMoreMenuOpen]);
 
-  // Filtered and sorted transactions
+  // Filtered and sorted transactions (deferred filters keep typing responsive on large ledgers)
   const filteredTransactions = useMemo(() => {
-    return transactions
-      .filter((tx) => {
-        if (filters.search.trim()) {
-          const q = filters.search.toLowerCase();
-          const matchCategory = tx.category.toLowerCase().includes(q);
-          const matchNote = tx.note?.toLowerCase().includes(q) || false;
-          if (!matchCategory && !matchNote) return false;
-        }
+    const qLower = deferredFilters.search.trim().toLowerCase();
+    const filtered = transactions.filter((tx) => {
+      if (qLower) {
+        const matchCategory = tx.category.toLowerCase().includes(qLower);
+        const matchNote = tx.note?.toLowerCase().includes(qLower) || false;
+        if (!matchCategory && !matchNote) return false;
+      }
 
-        if (filters.type !== 'all' && tx.type !== filters.type) {
+      if (deferredFilters.type !== 'all' && tx.type !== deferredFilters.type) {
+        return false;
+      }
+
+      if (deferredFilters.category !== 'all' && tx.category !== deferredFilters.category) {
+        return false;
+      }
+
+      if (deferredFilters.accountId && deferredFilters.accountId !== 'all') {
+        if (tx.accountId !== deferredFilters.accountId && tx.toAccountId !== deferredFilters.accountId) {
           return false;
         }
+      }
 
-        if (filters.category !== 'all' && tx.category !== filters.category) {
-          return false;
-        }
+      if (deferredFilters.month && deferredFilters.month !== 'all' && !tx.date?.startsWith(deferredFilters.month)) {
+        return false;
+      }
 
-        if (filters.accountId && filters.accountId !== 'all') {
-          if (tx.accountId !== filters.accountId && tx.toAccountId !== filters.accountId) {
-            return false;
-          }
-        }
+      if (deferredFilters.startDate && tx.date < deferredFilters.startDate) {
+        return false;
+      }
 
-        if (filters.month && filters.month !== 'all' && !tx.date?.startsWith(filters.month)) {
-          return false;
-        }
+      if (deferredFilters.endDate && tx.date > deferredFilters.endDate) {
+        return false;
+      }
 
-        if (filters.startDate && tx.date < filters.startDate) {
-          return false;
-        }
+      return true;
+    });
 
-        if (filters.endDate && tx.date > filters.endDate) {
-          return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        if (filters.sortBy === 'date-desc') {
-          return b.date.localeCompare(a.date);
-        }
-        if (filters.sortBy === 'date-asc') {
-          return a.date.localeCompare(b.date);
-        }
-        if (filters.sortBy === 'amount-desc') {
-          return b.amount - a.amount;
-        }
-        if (filters.sortBy === 'amount-asc') {
-          return a.amount - b.amount;
-        }
-        return 0;
-      });
-  }, [transactions, filters]);
+    return filtered.sort((a, b) => {
+      if (deferredFilters.sortBy === 'date-desc') {
+        return b.date.localeCompare(a.date);
+      }
+      if (deferredFilters.sortBy === 'date-asc') {
+        return a.date.localeCompare(b.date);
+      }
+      if (deferredFilters.sortBy === 'amount-desc') {
+        return b.amount - a.amount;
+      }
+      if (deferredFilters.sortBy === 'amount-asc') {
+        return a.amount - b.amount;
+      }
+      return 0;
+    });
+  }, [transactions, deferredFilters]);
 
   // Prune stale selections
   useEffect(() => {
@@ -180,7 +190,13 @@ function TransactionsPageContent() {
     setSelectedIds((prev) => prev.filter((id) => visibleSet.has(id)));
   }, [filteredTransactions]);
 
-  // Aggregate sums (excluding transfers)
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const accountNameMap = useMemo(
+    () => new Map(accounts.map((a) => [a.id, a.name])),
+    [accounts]
+  );
+
+  // Aggregate sums (excluding transfers) across all filtered transactions
   const { filteredIncome, filteredExpense } = useMemo(() => {
     let income = 0;
     let expense = 0;
@@ -191,7 +207,12 @@ function TransactionsPageContent() {
     return { filteredIncome: income, filteredExpense: expense };
   }, [filteredTransactions]);
 
-  const isDateGrouped = filters.sortBy === 'date-desc' || filters.sortBy === 'date-asc';
+  const visibleTransactions = useMemo(
+    () => filteredTransactions.slice(0, visibleLimit),
+    [filteredTransactions, visibleLimit]
+  );
+
+  const isDateGrouped = deferredFilters.sortBy === 'date-desc' || deferredFilters.sortBy === 'date-asc';
 
   const dayGroups = useMemo(() => {
     if (!isDateGrouped) return [];
@@ -204,7 +225,7 @@ function TransactionsPageContent() {
     const groups: { date: string; label: string; net: number; items: Transaction[] }[] = [];
     const byDate = new Map<string, { date: string; label: string; net: number; items: Transaction[] }>();
 
-    for (const tx of filteredTransactions) {
+    for (const tx of visibleTransactions) {
       const key = tx.date || 'undated';
       let grp = byDate.get(key);
       if (!grp) {
@@ -223,27 +244,33 @@ function TransactionsPageContent() {
     }
 
     return groups;
-  }, [filteredTransactions, isDateGrouped]);
+  }, [visibleTransactions, isDateGrouped]);
 
-  const handleEdit = (tx: Transaction) => {
-    openAddModal(tx);
-  };
+  const handleEdit = useCallback(
+    (tx: Transaction) => {
+      openAddModal(tx);
+    },
+    [openAddModal]
+  );
 
-  const handleDeleteWithConfirmation = (tx: Transaction) => {
-    const amountDisplay = isPrivacyMode
-      ? `${currency.symbol}••••••`
-      : formatCurrency(tx.amount, currency.symbol);
-    confirmAction({
-      title: 'Delete Transaction Record?',
-      description: `Are you sure you want to remove this ${tx.type} transaction of ${amountDisplay} for ${tx.category}? You can still undo this immediately after deleting.`,
-      confirmLabel: 'Delete Record',
-      cancelLabel: 'Keep Record',
-      isDestructive: true,
-      onConfirm: () => {
-        deleteTransaction(tx.id);
-      },
-    });
-  };
+  const handleDeleteWithConfirmation = useCallback(
+    (tx: Transaction) => {
+      const amountDisplay = isPrivacyMode
+        ? `${currency.symbol}••••••`
+        : formatCurrency(tx.amount, currency.symbol);
+      confirmAction({
+        title: 'Delete Transaction Record?',
+        description: `Are you sure you want to remove this ${tx.type} transaction of ${amountDisplay} for ${tx.category}? You can still undo this immediately after deleting.`,
+        confirmLabel: 'Delete Record',
+        cancelLabel: 'Keep Record',
+        isDestructive: true,
+        onConfirm: () => {
+          deleteTransaction(tx.id);
+        },
+      });
+    },
+    [isPrivacyMode, currency.symbol, confirmAction, deleteTransaction]
+  );
 
   const toggleSelectMode = () => {
     setIsSelectMode((prev) => {
@@ -255,11 +282,11 @@ function TransactionsPageContent() {
     });
   };
 
-  const toggleSelect = (id: string) => {
+  const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-  };
+  }, []);
 
   const allSelected =
     filteredTransactions.length > 0 && selectedIds.length === filteredTransactions.length;
@@ -550,14 +577,18 @@ function TransactionsPageContent() {
         </div>
       ) : isDateGrouped ? (
         <div aria-label="Filtered Transactions List" className="space-y-5">
-          {dayGroups.map((group) => {
+          {dayGroups.map((group, groupIdx) => {
             const netSign = group.net > 0 ? '+' : group.net < 0 ? '-' : '';
             const netText = isPrivacyMode
               ? `${currency.symbol}••••••`
               : `${netSign}${formatCurrency(Math.abs(group.net), currency.symbol)}`;
 
             return (
-              <section key={group.date} aria-label={group.label} className="space-y-2.5">
+              <section
+                key={group.date}
+                aria-label={group.label}
+                className={groupIdx >= 2 ? 'space-y-2.5 cs-below-fold-section' : 'space-y-2.5'}
+              >
                 <div className="flex items-center justify-between px-1.5 text-xs">
                   <div className="flex items-center gap-2">
                     <h2 className="font-bold text-foreground">{group.label}</h2>
@@ -586,8 +617,9 @@ function TransactionsPageContent() {
                       onEdit={handleEdit}
                       onDelete={handleDeleteWithConfirmation}
                       onDuplicate={duplicateTransaction}
-                      isSelected={selectedIds.includes(tx.id)}
+                      isSelected={selectedIdSet.has(tx.id)}
                       onToggleSelect={isSelectMode ? toggleSelect : undefined}
+                      accountNameMap={accountNameMap}
                     />
                   ))}
                 </div>
@@ -597,17 +629,38 @@ function TransactionsPageContent() {
         </div>
       ) : (
         <div role="list" aria-label="Filtered Transactions List" className="space-y-3">
-          {filteredTransactions.map((tx) => (
+          {visibleTransactions.map((tx, idx) => (
             <TransactionItem
               key={tx.id}
               transaction={tx}
               onEdit={handleEdit}
               onDelete={handleDeleteWithConfirmation}
               onDuplicate={duplicateTransaction}
-              isSelected={selectedIds.includes(tx.id)}
+              isSelected={selectedIdSet.has(tx.id)}
               onToggleSelect={isSelectMode ? toggleSelect : undefined}
+              accountNameMap={accountNameMap}
+              deferRendering={idx >= 8}
             />
           ))}
+        </div>
+      )}
+
+      {filteredTransactions.length > visibleLimit && (
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+            className="px-4 py-2 rounded-2xl bg-card border border-border hover:bg-secondary text-xs font-bold text-foreground shadow-sm transition-colors touch-target"
+          >
+            Show {Math.min(PAGE_SIZE, filteredTransactions.length - visibleLimit)} more records
+          </button>
+          <button
+            type="button"
+            onClick={() => setVisibleLimit(filteredTransactions.length)}
+            className="px-4 py-2 rounded-2xl bg-secondary hover:bg-secondary/80 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors touch-target"
+          >
+            Show all ({filteredTransactions.length})
+          </button>
         </div>
       )}
     </div>

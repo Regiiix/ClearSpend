@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { memo } from 'react';
 import { Transaction } from '@/lib/types';
 import { getCategoryDetails, formatCurrency, formatDate, cn } from '@/lib/utils';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
@@ -14,15 +14,19 @@ interface TransactionItemProps {
   onDuplicate?: (tx: Transaction) => void;
   isSelected?: boolean;
   onToggleSelect?: (id: string) => void;
+  accountNameMap?: ReadonlyMap<string, string>;
+  deferRendering?: boolean;
 }
 
-export function TransactionItem({
+export const TransactionItem = memo(function TransactionItem({
   transaction,
   onEdit,
   onDelete,
   onDuplicate,
   isSelected = false,
   onToggleSelect,
+  accountNameMap,
+  deferRendering = false,
 }: TransactionItemProps) {
   const { currency, isPrivacyMode, customCategories, accounts } = useFinance();
   const isIncome = transaction.type === 'income';
@@ -32,8 +36,16 @@ export function TransactionItem({
     ? { id: 'transfer', name: 'Account Transfer', type: 'both' as const, icon: 'ArrowLeftRight', color: '#4A6D7C' }
     : getCategoryDetails(transaction.category, customCategories);
 
-  const accountName = accounts.find((a) => a.id === transaction.accountId)?.name;
-  const toAccountName = accounts.find((a) => a.id === transaction.toAccountId)?.name;
+  const accountName = transaction.accountId
+    ? accountNameMap
+      ? accountNameMap.get(transaction.accountId)
+      : accounts.find((a) => a.id === transaction.accountId)?.name
+    : undefined;
+  const toAccountName = transaction.toAccountId
+    ? accountNameMap
+      ? accountNameMap.get(transaction.toAccountId)
+      : accounts.find((a) => a.id === transaction.toAccountId)?.name
+    : undefined;
 
   const amountText = isPrivacyMode
     ? `${currency.symbol}••••••`
@@ -46,7 +58,8 @@ export function TransactionItem({
       role="listitem"
       className={cn(
         'flex flex-col sm:flex-row sm:items-center justify-between p-3.5 sm:p-4 rounded-3xl bg-card border shadow-soft-card hover:border-black/10 transition-all gap-2.5 sm:gap-4',
-        isSelected ? 'border-primary ring-1 ring-primary/30' : 'border-black/5 dark:border-white/5'
+        isSelected ? 'border-primary ring-1 ring-primary/30' : 'border-black/5 dark:border-white/5',
+        deferRendering && 'cs-deferred-row'
       )}
     >
       {/* Top / Main Info Row: Checkbox + Icon + Title/Meta + Mobile Amount */}
@@ -154,4 +167,4 @@ export function TransactionItem({
       </div>
     </div>
   );
-}
+});

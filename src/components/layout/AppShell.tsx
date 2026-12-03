@@ -1,16 +1,30 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Sidebar } from './Sidebar';
 import { BottomNav } from './BottomNav';
 import { TopHeader } from './TopHeader';
-import { TransactionModal } from '@/components/transactions/TransactionModal';
-import { AddCardModal } from '@/components/modals/AddCardModal';
-import { SecurityModal } from '@/components/modals/SecurityModal';
-import { OnboardingModal } from '@/components/modals/OnboardingModal';
 import { PwaRegister } from './PwaRegister';
 import { useFinance } from '@/context/FinanceContext';
 import { Keyboard, Lock, X, AlertCircle } from 'lucide-react';
+
+const TransactionModal = dynamic(
+  () => import('@/components/transactions/TransactionModal').then((m) => m.TransactionModal),
+  { ssr: false }
+);
+const AddCardModal = dynamic(
+  () => import('@/components/modals/AddCardModal').then((m) => m.AddCardModal),
+  { ssr: false }
+);
+const SecurityModal = dynamic(
+  () => import('@/components/modals/SecurityModal').then((m) => m.SecurityModal),
+  { ssr: false }
+);
+const OnboardingModal = dynamic(
+  () => import('@/components/modals/OnboardingModal').then((m) => m.OnboardingModal),
+  { ssr: false }
+);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const {
@@ -19,6 +33,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     isAppLocked,
     securityPin,
     unlockApp,
+    isAddModalOpen,
+    isAddCardModalOpen,
+    openAddCardModal,
+    isSecurityModalOpen,
+    openSecurityModal,
+    isInitialized,
+    hasCompletedOnboarding,
   } = useFinance();
 
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
@@ -53,6 +74,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       el.inert = isLocked;
     }
   }, [isLocked]);
+
+  useEffect(() => {
+    const syncModalHashes = () => {
+      if (typeof window === 'undefined' || isAppLocked) return;
+      if (window.location.hash === '#add-card') {
+        openAddCardModal();
+      } else if (window.location.hash === '#security') {
+        openSecurityModal();
+      }
+    };
+    syncModalHashes();
+    window.addEventListener('hashchange', syncModalHashes);
+    return () => window.removeEventListener('hashchange', syncModalHashes);
+  }, [isAppLocked, openAddCardModal, openSecurityModal]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -144,10 +179,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <BottomNav />
       </div>
 
-      <TransactionModal />
-      <AddCardModal />
-      <SecurityModal />
-      <OnboardingModal />
+      {isAddModalOpen && !isAppLocked ? <TransactionModal /> : null}
+      {isAddCardModalOpen && !isAppLocked ? <AddCardModal /> : null}
+      {isSecurityModalOpen && !isAppLocked ? <SecurityModal /> : null}
+      {isInitialized && !hasCompletedOnboarding && !isAppLocked ? <OnboardingModal /> : null}
 
       {/* Keyboard Shortcuts Help Dialog */}
       <dialog

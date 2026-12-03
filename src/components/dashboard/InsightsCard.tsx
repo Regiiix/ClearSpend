@@ -1,10 +1,36 @@
 'use client';
 
 import React, { useState, memo } from 'react';
-import { SpendingChart } from './SpendingChart';
-import { MonthlyCashflowCard } from './MonthlyCashflowCard';
-import { BalanceTrajectoryCard } from './BalanceTrajectoryCard';
+import dynamic from 'next/dynamic';
 import { PieChart, BarChart3, LineChart } from 'lucide-react';
+
+function InsightChartSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 min-h-[340px] flex flex-col justify-between animate-pulse"
+    >
+      <div className="space-y-2 pb-4 border-b border-border/50">
+        <div className="h-5 w-44 rounded-lg bg-secondary" />
+        <div className="h-3 w-64 rounded-lg bg-secondary/70" />
+      </div>
+      <div className="flex-1 my-4 rounded-2xl bg-secondary/40" />
+    </div>
+  );
+}
+
+const SpendingChart = dynamic(
+  () => import('./SpendingChart').then((m) => m.SpendingChart),
+  { ssr: false, loading: () => <InsightChartSkeleton /> }
+);
+const MonthlyCashflowCard = dynamic(
+  () => import('./MonthlyCashflowCard').then((m) => m.MonthlyCashflowCard),
+  { ssr: false, loading: () => <InsightChartSkeleton /> }
+);
+const BalanceTrajectoryCard = dynamic(
+  () => import('./BalanceTrajectoryCard').then((m) => m.BalanceTrajectoryCard),
+  { ssr: false, loading: () => <InsightChartSkeleton /> }
+);
 
 type InsightTab = 'spending' | 'cashflow' | 'trajectory';
 
@@ -13,6 +39,12 @@ const TABS: { id: InsightTab; label: string; icon: typeof PieChart }[] = [
   { id: 'cashflow', label: 'Cashflow', icon: BarChart3 },
   { id: 'trajectory', label: 'Balance Trend', icon: LineChart },
 ];
+
+function preloadInsightTab(tab: InsightTab) {
+  if (tab === 'spending') void import('./SpendingChart');
+  else if (tab === 'cashflow') void import('./MonthlyCashflowCard');
+  else void import('./BalanceTrajectoryCard');
+}
 
 export const InsightsCard = memo(function InsightsCard() {
   const [activeTab, setActiveTab] = useState<InsightTab>('spending');
@@ -38,6 +70,8 @@ export const InsightsCard = memo(function InsightsCard() {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveTab(tab.id)}
+                onMouseEnter={() => preloadInsightTab(tab.id)}
+                onFocus={() => preloadInsightTab(tab.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer touch-target ${
                   isSelected
                     ? 'bg-primary text-primary-foreground shadow-sm'
