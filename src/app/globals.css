@@ -103,16 +103,17 @@
   input[type="search"]::-webkit-search-cancel-button {
     display: none;
   }
+}
 
-  /* Popover API reset for top-layer toast stack */
-  [popover].toast-popover {
-    margin: 0;
-    padding: 0;
-    border: none;
-    background: transparent;
-    overflow: visible;
-    color: inherit;
-  }
+/* Popover API reset for top-layer toast stack (kept outside @layer so Tailwind never purges it) */
+[popover].toast-popover {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
+  color: inherit;
+  bottom: auto;
 }
 
 /* Claymorphic & Neumorphic refined shadows */

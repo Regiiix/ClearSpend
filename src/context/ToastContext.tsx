@@ -75,7 +75,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         popover="manual"
         aria-live="polite"
         aria-atomic="true"
-        className="toast-popover fixed top-4 left-4 right-4 sm:top-6 sm:left-auto sm:right-6 sm:w-full sm:max-w-md z-[120] flex flex-col gap-2.5 pointer-events-none"
+        className={cn(
+          'toast-popover fixed top-4 left-4 right-4 bottom-auto sm:top-6 sm:left-auto sm:right-6 sm:w-full sm:max-w-md z-[120] m-0 p-0 border-0 bg-transparent overflow-visible text-inherit flex-col gap-2.5 pointer-events-none',
+          toasts.length > 0 ? 'flex' : 'hidden'
+        )}
       >
         {toasts.map((toast) => (
           <div
