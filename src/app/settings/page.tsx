@@ -7,6 +7,8 @@ import { useToast } from '@/context/ToastContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
 import { CURRENCIES } from '@/lib/constants';
 import { Currency } from '@/lib/types';
+import { AVAILABLE_CATEGORY_ICONS, CategoryIcon } from '@/components/ui/CategoryIcon';
+import { formatDate } from '@/lib/utils';
 import {
   Moon,
   Sun,
@@ -24,7 +26,11 @@ import {
   Database,
   Trash2,
   FileSpreadsheet,
+  Tag,
+  Plus,
 } from 'lucide-react';
+
+const CATEGORY_COLORS = ['#315446', '#3D7068', '#C88A2E', '#C45A38', '#476579', '#7E5265', '#A84343', '#4E8752'];
 
 export default function SettingsPage() {
   const {
@@ -37,14 +43,24 @@ export default function SettingsPage() {
     exportDataJSON,
     exportTransactionsCSV,
     importDataJSON,
+    importTransactionsCSV,
     transactions,
     budgetGoals,
+    accounts,
+    savingsGoals,
+    customCategories,
+    addCustomCategory,
+    deleteCustomCategory,
+    lastBackupAt,
+    storageStats,
+    reopenOnboarding,
   } = useFinance();
 
   const { theme, setTheme } = useTheme();
   const { showToast } = useToast();
   const { confirmAction } = useConfirmation();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const jsonInputRef = useRef<HTMLInputElement>(null);
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   const [profileForm, setProfileForm] = useState({
     name: userProfile.name,
@@ -59,23 +75,34 @@ export default function SettingsPage() {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [isSavedRecently, setIsSavedRecently] = useState(false);
 
+  // Custom category builder state
+  const [catName, setCatName] = useState('');
+  const [catType, setCatType] = useState<'expense' | 'income'>('expense');
+  const [catIcon, setCatIcon] = useState(AVAILABLE_CATEGORY_ICONS[0]);
+  const [catColor, setCatColor] = useState(CATEGORY_COLORS[0]);
+
   const handleProfileSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profileForm.name.trim() || !profileForm.email.trim()) {
-      setProfileError('Please provide both your name and a valid email address.');
+    if (!profileForm.name.trim()) {
+      setProfileError('Please provide your display name.');
       showToast({
         title: 'Profile Update Failed',
-        description: 'Name and email are required fields.',
+        description: 'Display name is required.',
         type: 'error',
       });
       return;
     }
 
     setProfileError(null);
-    updateUserProfile(profileForm);
+    updateUserProfile({
+      name: profileForm.name.trim(),
+      email: profileForm.email.trim(),
+      greetingSubtitle:
+        profileForm.greetingSubtitle.trim() || DEFAULT_USER_PROFILE.greetingSubtitle,
+    });
     setSaveSuccessNotification({
-      name: profileForm.name,
-      email: profileForm.email,
+      name: profileForm.name.trim(),
+      email: profileForm.email.trim(),
     });
     setIsSavedRecently(true);
 
@@ -110,6 +137,25 @@ export default function SettingsPage() {
     });
   };
 
+  const handleAddCustomCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (catName.trim().length < 2) {
+      showToast({
+        title: 'Invalid Category Name',
+        description: 'Category name must be at least 2 characters.',
+        type: 'error',
+      });
+      return;
+    }
+    addCustomCategory({
+      name: catName.trim(),
+      type: catType,
+      icon: catIcon,
+      color: catColor,
+    });
+    setCatName('');
+  };
+
   const handleExportJSON = () => {
     try {
       const jsonStr = exportDataJSON();
@@ -125,7 +171,7 @@ export default function SettingsPage() {
 
       showToast({
         title: 'Backup Exported Successfully',
-        description: `Exported ${transactions.length} transactions and ${budgetGoals.length} budget limits.`,
+        description: `Exported ${transactions.length} transactions, ${accounts.length} accounts, ${savingsGoals.length} savings goals, and ${budgetGoals.length} budgets.`,
         type: 'success',
       });
     } catch {
@@ -164,7 +210,7 @@ export default function SettingsPage() {
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleJsonFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -214,10 +260,25 @@ export default function SettingsPage() {
     e.target.value = '';
   };
 
+  const handleCsvFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const content = ev.target?.result as string;
+      if (content) {
+        importTransactionsCSV(content);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
   const handleResetWithConfirmation = () => {
     confirmAction({
       title: 'Reload Default Sample Data?',
-      description: 'This will replace your current records with the default Philippine Peso (₱) sample data. Any custom transactions and budget limits will be overwritten.',
+      description:
+        'This will replace your current records with the default Philippine Peso (₱) sample data. Any custom transactions and budget limits will be overwritten.',
       confirmLabel: 'Reload Sample Data',
       cancelLabel: 'Cancel',
       isDestructive: true,
@@ -230,7 +291,8 @@ export default function SettingsPage() {
   const handleClearAllWithConfirmation = () => {
     confirmAction({
       title: 'Clear All Records & Start Empty?',
-      description: 'This will remove all transactions and budget targets so you can start with a clean slate. Export a backup first if you want to keep a copy.',
+      description:
+        'This will remove all transactions, budgets, savings goals, and custom categories so you can start with a clean slate. Export a backup first if you want to keep a copy.',
       confirmLabel: 'Clear All Data',
       cancelLabel: 'Keep Data',
       isDestructive: true,
@@ -252,18 +314,31 @@ export default function SettingsPage() {
       .map((n) => n[0])
       .join('')
       .toUpperCase()
-      .slice(0, 2) || 'JM';
+      .slice(0, 2) || 'CS';
+
+  const usedKB = (storageStats.usedBytes / 1024).toFixed(1);
 
   return (
     <div className="space-y-6 sm:space-y-7 w-full animate-in fade-in duration-200">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
-          Settings & Profile
-        </h1>
-        <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-          Customize your profile identity, currency formatting, interface themes, and manage stored records.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
+            Settings &amp; Profile
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+            Customize your profile, currency, custom categories, interface theme, and local storage backups.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={reopenOnboarding}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold shadow-sm transition-colors touch-target self-start sm:self-auto"
+        >
+          <Sparkles className="w-4 h-4 text-primary" aria-hidden="true" />
+          <span>Run Setup Wizard</span>
+        </button>
       </div>
 
       {/* TOP ROW: Profile Form (8 cols) + Live Identity Preview Card (4 cols) */}
@@ -283,7 +358,7 @@ export default function SettingsPage() {
               </h2>
             </div>
             <p className="text-xs text-muted-foreground">
-              Configure the name, email, and header greeting displayed across your dashboard and profile card.
+              Configure the display name, optional email, and header greeting displayed across your dashboard.
             </p>
           </div>
 
@@ -312,7 +387,8 @@ export default function SettingsPage() {
                     Profile Updated Successfully!
                   </p>
                   <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-0.5">
-                    Your identity has been updated to <strong className="font-bold underline">{saveSuccessNotification.name}</strong> ({saveSuccessNotification.email}). The changes are live across your dashboard and navigation.
+                    Your identity has been updated to <strong className="font-bold underline">{saveSuccessNotification.name}</strong>
+                    {saveSuccessNotification.email ? ` (${saveSuccessNotification.email})` : ''}. The changes are live across your dashboard and navigation.
                   </p>
                 </div>
               </div>
@@ -340,14 +416,14 @@ export default function SettingsPage() {
                     value={profileForm.name}
                     onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
                     className="w-full px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
-                    placeholder="e.g. Jeffrey Mongaya"
+                    placeholder="e.g. Alex Rivera"
                     required
                   />
                 </div>
 
                 <div>
                   <label htmlFor="user-email" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
-                    Email Address
+                    Email Address (Optional)
                   </label>
                   <input
                     id="user-email"
@@ -355,8 +431,7 @@ export default function SettingsPage() {
                     value={profileForm.email}
                     onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
                     className="w-full px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
-                    placeholder="e.g. jeffreymongaya2@gmail.com"
-                    required
+                    placeholder="Optional contact label"
                   />
                 </div>
               </div>
@@ -372,7 +447,6 @@ export default function SettingsPage() {
                   onChange={(e) => setProfileForm({ ...profileForm, greetingSubtitle: e.target.value })}
                   className="w-full px-4 py-2.5 bg-background border border-border rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
                   placeholder="e.g. Track your spending, budgets, and cash flow at a glance"
-                  required
                 />
               </div>
             </div>
@@ -428,10 +502,10 @@ export default function SettingsPage() {
             </div>
 
             <h3 className="text-base font-bold text-foreground tracking-tight">
-              {profileForm.name || 'Jeffrey Mongaya'}
+              {profileForm.name || DEFAULT_USER_PROFILE.name}
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {profileForm.email || 'jeffreymongaya2@gmail.com'}
+              {profileForm.email || 'Local device profile'}
             </p>
 
             <div className="mt-4 p-3 rounded-2xl bg-secondary/50 border border-border text-left">
@@ -450,8 +524,8 @@ export default function SettingsPage() {
               <span className="text-base font-bold text-foreground">{transactions.length}</span>
             </div>
             <div>
-              <span className="text-[10px] text-muted-foreground uppercase font-medium block">Budgets</span>
-              <span className="text-base font-bold text-foreground">{budgetGoals.length}</span>
+              <span className="text-[10px] text-muted-foreground uppercase font-medium block">Accounts</span>
+              <span className="text-base font-bold text-foreground">{accounts.length}</span>
             </div>
             <div>
               <span className="text-[10px] text-muted-foreground uppercase font-medium block">Currency</span>
@@ -463,7 +537,6 @@ export default function SettingsPage() {
 
       {/* MIDDLE ROW: Currency Selector (7 cols) + Interface Theme (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* 2. Currency Selector (Instant switch + Undo toast) */}
         <section
           aria-labelledby="currency-settings-heading"
           className="lg:col-span-7 p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex flex-col justify-between"
@@ -513,7 +586,6 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* 3. Theme Selection */}
         <section
           aria-labelledby="theme-settings-heading"
           className="lg:col-span-5 p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 flex flex-col justify-between"
@@ -590,7 +662,124 @@ export default function SettingsPage() {
         </section>
       </div>
 
-      {/* BOTTOM ROW: Data Management & Portability */}
+      {/* CUSTOM CATEGORIES SECTION */}
+      <section
+        aria-labelledby="custom-categories-heading"
+        className="p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 space-y-5"
+      >
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="p-1.5 rounded-lg bg-[#315446]/10 text-[#315446] dark:text-[#7A9A8B]">
+              <Tag className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <h2 id="custom-categories-heading" className="text-base font-bold text-foreground">
+              Custom Categories
+            </h2>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Create personal expense or income categories (e.g. Pets, Subscriptions, Debt Payoff) saved locally.
+          </p>
+        </div>
+
+        <form onSubmit={handleAddCustomCategory} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-4">
+            <label htmlFor="custom-cat-name" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+              Category Name
+            </label>
+            <input
+              id="custom-cat-name"
+              type="text"
+              value={catName}
+              onChange={(e) => setCatName(e.target.value)}
+              placeholder="e.g. Subscriptions, Pets"
+              maxLength={32}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-input text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="custom-cat-type" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+              Type
+            </label>
+            <select
+              id="custom-cat-type"
+              value={catType}
+              onChange={(e) => setCatType(e.target.value as 'expense' | 'income')}
+              className="w-full px-3 py-2.5 rounded-xl bg-background border border-input text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target"
+            >
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+            </select>
+          </div>
+
+          <div className="md:col-span-3">
+            <label htmlFor="custom-cat-icon" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+              Icon
+            </label>
+            <select
+              id="custom-cat-icon"
+              value={catIcon}
+              onChange={(e) => setCatIcon(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl bg-background border border-input text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary touch-target"
+            >
+              {AVAILABLE_CATEGORY_ICONS.map((ic) => (
+                <option key={ic} value={ic}>
+                  {ic}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-3 flex items-center gap-2">
+            <div className="flex items-center gap-1 flex-wrap">
+              {CATEGORY_COLORS.slice(0, 4).map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setCatColor(hex)}
+                  aria-label={`Select category color ${hex}`}
+                  className={`w-6 h-6 rounded-full border-2 ${
+                    catColor === hex ? 'border-foreground scale-110' : 'border-transparent'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+            <button
+              type="submit"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold touch-target"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Add</span>
+            </button>
+          </div>
+        </form>
+
+        {customCategories.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
+            {customCategories.map((c) => (
+              <div
+                key={c.id}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-secondary/60 border border-border text-xs font-semibold text-foreground"
+              >
+                <CategoryIcon name={c.icon} color={c.color} className="w-3.5 h-3.5" />
+                <span>{c.name}</span>
+                <span className="text-[10px] text-muted-foreground uppercase">{c.type}</span>
+                <button
+                  type="button"
+                  onClick={() => deleteCustomCategory(c.id)}
+                  aria-label={`Remove ${c.name} category`}
+                  className="p-0.5 rounded text-muted-foreground hover:text-rose-600"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* BOTTOM ROW: Data Management, Storage Usage & Portability */}
       <section
         aria-labelledby="data-settings-heading"
         className="p-6 sm:p-7 rounded-3xl bg-card shadow-soft-card border border-black/5 dark:border-white/5 space-y-6"
@@ -602,11 +791,11 @@ export default function SettingsPage() {
                 <Database className="w-4 h-4" aria-hidden="true" />
               </span>
               <h2 id="data-settings-heading" className="text-base font-bold text-foreground">
-                Data Management & Portability
+                Data Management &amp; Portability
               </h2>
             </div>
             <p className="text-xs text-muted-foreground">
-              Manage local browser storage, import financial backups, or export your records as JSON or CSV.
+              Manage local browser storage, import JSON backups or CSV spreadsheets, and export everything.
             </p>
           </div>
 
@@ -623,7 +812,9 @@ export default function SettingsPage() {
           <div className="p-4 rounded-2xl bg-secondary/40 border border-border">
             <span className="text-[11px] text-muted-foreground uppercase font-semibold block">Stored Transactions</span>
             <span className="text-2xl font-black text-foreground mt-1 block">{transactions.length} Records</span>
-            <span className="text-[11px] text-muted-foreground mt-0.5 block">Stored safely on device</span>
+            <span className="text-[11px] text-muted-foreground mt-0.5 block">
+              {accounts.length} accounts • {savingsGoals.length} goals
+            </span>
           </div>
           <div className="p-4 rounded-2xl bg-secondary/40 border border-border">
             <span className="text-[11px] text-muted-foreground uppercase font-semibold block">Budget Targets</span>
@@ -631,20 +822,32 @@ export default function SettingsPage() {
             <span className="text-[11px] text-muted-foreground mt-0.5 block">Active expense limits</span>
           </div>
           <div className="p-4 rounded-2xl bg-secondary/40 border border-border">
-            <span className="text-[11px] text-muted-foreground uppercase font-semibold block">Default Currency</span>
-            <span className="text-2xl font-black text-foreground mt-1 block">{currency.symbol} ({currency.code})</span>
-            <span className="text-[11px] text-muted-foreground mt-0.5 block">{currency.name}</span>
+            <span className="text-[11px] text-muted-foreground uppercase font-semibold block">Last Backup</span>
+            <span className="text-lg font-black text-foreground mt-1 block">
+              {lastBackupAt ? formatDate(lastBackupAt.split('T')[0]) : 'Never'}
+            </span>
+            <span className="text-[11px] text-muted-foreground mt-0.5 block">
+              {lastBackupAt ? 'Exported locally' : 'Export JSON regularly'}
+            </span>
           </div>
           <div className="p-4 rounded-2xl bg-secondary/40 border border-border">
-            <span className="text-[11px] text-muted-foreground uppercase font-semibold block">Storage Engine</span>
-            <span className="text-2xl font-black text-foreground mt-1 block">Local v2</span>
-            <span className="text-[11px] text-muted-foreground mt-0.5 block">Zero tracking & telemetry</span>
+            <span className="text-[11px] text-muted-foreground uppercase font-semibold block">Browser Storage</span>
+            <span className="text-2xl font-black text-foreground mt-1 block">{usedKB} KB</span>
+            <div className="w-full h-1.5 rounded-full bg-background mt-1.5 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#315446]"
+                style={{ width: `${Math.max(2, storageStats.percentUsed)}%` }}
+              />
+            </div>
+            <span className="text-[10px] text-muted-foreground mt-1 block">
+              {storageStats.percentUsed}% of ~5 MB quota
+            </span>
           </div>
         </div>
 
         {/* Action Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={handleExportJSON}
@@ -665,17 +868,34 @@ export default function SettingsPage() {
 
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => jsonInputRef.current?.click()}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold shadow-sm transition-colors touch-target focus-visible:ring-2 focus-visible:ring-primary"
             >
               <Upload className="w-4 h-4" aria-hidden="true" />
               <span>Import Records</span>
             </button>
             <input
-              ref={fileInputRef}
+              ref={jsonInputRef}
               type="file"
               accept=".json"
-              onChange={handleFileChange}
+              onChange={handleJsonFileChange}
+              className="hidden"
+              aria-hidden="true"
+            />
+
+            <button
+              type="button"
+              onClick={() => csvInputRef.current?.click()}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-foreground text-xs font-semibold shadow-sm transition-colors touch-target focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+              <span>Import CSV</span>
+            </button>
+            <input
+              ref={csvInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleCsvFileChange}
               className="hidden"
               aria-hidden="true"
             />

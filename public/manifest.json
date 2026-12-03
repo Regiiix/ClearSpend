@@ -1,0 +1,17 @@
+{
+  "name": "ClearSpend — Personal Budget & Ledger",
+  "short_name": "ClearSpend",
+  "description": "Private, offline-first personal budget, accounts, savings, and ledger stored locally in your browser.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ECEAE3",
+  "theme_color": "#315446",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

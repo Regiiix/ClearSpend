@@ -26,6 +26,8 @@ export function SecurityModal() {
     togglePrivacyMode,
     securityPin,
     updateSecurityPin,
+    requirePinOnLaunch,
+    setRequirePinOnLaunch,
     lockApp,
     resetSessionState,
   } = useFinance();
@@ -72,7 +74,7 @@ export function SecurityModal() {
 
   if (!isSecurityModalOpen) return null;
 
-  const handlePinSubmit = (e: React.FormEvent) => {
+  const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setHasAttemptedSubmit(true);
 
@@ -110,14 +112,14 @@ export function SecurityModal() {
     }
 
     setPinError(null);
-    updateSecurityPin(cleanNewPin);
+    await updateSecurityPin(cleanNewPin);
     setPinSuccess('Security PIN set successfully!');
     setNewPin('');
     setConfirmPin('');
 
     showToast({
       title: 'Security PIN Updated!',
-      description: 'Your 4-digit security passcode has been activated successfully.',
+      description: 'Your 4-digit security passcode is hashed (SHA-256) and stored locally.',
       type: 'success',
       duration: 4000,
     });
@@ -133,7 +135,7 @@ export function SecurityModal() {
       cancelLabel: 'Keep PIN',
       isDestructive: true,
       onConfirm: () => {
-        updateSecurityPin(null);
+        void updateSecurityPin(null);
         setPinError(null);
         showToast({
           title: 'PIN Removed',
@@ -147,7 +149,8 @@ export function SecurityModal() {
   const handleResetViewState = () => {
     confirmAction({
       title: 'Reset Active Filters & Notices?',
-      description: 'This resets active search queries, notification banners, and period selection without touching your saved transactions or budgets.',
+      description:
+        'This resets active search queries, notification banners, and period selection without touching your saved transactions or budgets.',
       confirmLabel: 'Reset View',
       cancelLabel: 'Cancel',
       isDestructive: false,
@@ -179,7 +182,7 @@ export function SecurityModal() {
             </div>
             <div>
               <h2 id="security-modal-title" className="text-lg font-bold text-foreground tracking-tight">
-                Security & Privacy Preferences
+                Security &amp; Privacy Preferences
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Configure device passcode, privacy shield, and offline security
@@ -221,7 +224,7 @@ export function SecurityModal() {
                 </span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Mask balances, earnings, and card digits with •••••• across all screens.
+                Mask balances, earnings, and account numbers with •••••• across all screens.
               </p>
             </div>
           </div>
@@ -255,7 +258,7 @@ export function SecurityModal() {
             {securityPin && (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-950/70 px-2 py-0.5 rounded-full">
                 <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                Active (••••)
+                Active (SHA-256)
               </span>
             )}
           </div>
@@ -328,6 +331,34 @@ export function SecurityModal() {
               </div>
             )}
 
+            {securityPin && (
+              <div className="p-3 rounded-xl bg-secondary/40 border border-border/60 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-foreground">Require PIN on app reload</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Automatically lock ClearSpend whenever a new browser tab or session opens.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={requirePinOnLaunch}
+                  aria-label="Require PIN on app reload"
+                  onClick={() => setRequirePinOnLaunch(!requirePinOnLaunch)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    requirePinOnLaunch ? 'bg-[#315446]' : 'bg-muted-foreground/30'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                      requirePinOnLaunch ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-2.5 pt-1 flex-wrap">
               <div className="flex items-center gap-2">
                 {securityPin && (
@@ -364,7 +395,7 @@ export function SecurityModal() {
         {/* Section 3: Reset Active View State */}
         <div className="pt-3 border-t border-border flex items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-bold text-foreground">Reset Filters & Notices</p>
+            <p className="text-xs font-bold text-foreground">Reset Filters &amp; Notices</p>
             <p className="text-[11px] text-muted-foreground mt-0.5">
               Clear active search filters, banners, and reset period view without removing records.
             </p>
@@ -383,7 +414,7 @@ export function SecurityModal() {
         <div className="p-3 rounded-2xl bg-[#315446]/5 dark:bg-[#7A9A8B]/10 border border-[#315446]/20 text-[11px] text-muted-foreground flex items-center gap-2.5">
           <Shield className="w-4 h-4 text-[#315446] dark:text-[#7A9A8B] shrink-0" aria-hidden="true" />
           <span>
-            ClearSpend runs locally in your browser. Financial records and PIN settings stay on this device.
+            ClearSpend runs locally in your browser. PINs are SHA-256 hashed before local storage.
           </span>
         </div>
       </div>

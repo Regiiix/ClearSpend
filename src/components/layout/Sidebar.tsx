@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   Receipt,
   PieChart,
+  PiggyBank,
   Settings,
   Plus,
   Sun,
@@ -31,6 +32,7 @@ export const Sidebar = memo(function Sidebar() {
     { name: 'Dashboard', label: 'Dashboard', href: '/', icon: LayoutGrid },
     { name: 'Transactions', label: 'Ledger', href: '/transactions', icon: Receipt },
     { name: 'Budget Goals', label: 'Budget', href: '/budget', icon: PieChart },
+    { name: 'Savings Goals', label: 'Savings', href: '/savings', icon: PiggyBank },
     { name: 'Settings', label: 'Settings', href: '/settings', icon: Settings },
   ];
 

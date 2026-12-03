@@ -49,12 +49,15 @@ export const TransfersWidget = memo(function TransfersWidget() {
         <div className="space-y-2">
           {recentTransactions.map((tx) => {
             const isPositive = tx.type === 'income';
-            const label = isPositive
-              ? `From ${tx.note || tx.category}`
-              : `To ${tx.note || tx.category}`;
+            const isTransfer = tx.type === 'transfer';
+            const label = isTransfer
+              ? `Transfer: ${tx.note || tx.category}`
+              : isPositive
+                ? `From ${tx.note || tx.category}`
+                : `To ${tx.note || tx.category}`;
             const formattedAmount = isPrivacyMode
               ? `${currency.symbol}••••••`
-              : `${isPositive ? '+' : '-'}${formatCurrency(tx.amount, currency.symbol)}`;
+              : `${isTransfer ? '' : isPositive ? '+' : '-'}${formatCurrency(tx.amount, currency.symbol)}`;
 
             return (
               <button
@@ -75,7 +78,11 @@ export const TransfersWidget = memo(function TransfersWidget() {
                 <div className="flex items-center gap-3 min-w-0">
                   <span
                     className={`w-1 h-8 rounded-full shrink-0 ${
-                      isPositive ? 'bg-[#3D6657]' : 'bg-[#C23C3C]'
+                      isTransfer
+                        ? 'bg-slate-400'
+                        : isPositive
+                          ? 'bg-[#3D6657]'
+                          : 'bg-[#C23C3C]'
                     }`}
                     aria-hidden="true"
                   />
@@ -92,9 +99,11 @@ export const TransfersWidget = memo(function TransfersWidget() {
                 <div className="flex items-center gap-1.5 shrink-0 ml-2">
                   <span
                     className={`px-2 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
-                      isPositive
-                        ? 'bg-[#E8F5EC] text-[#247040] dark:bg-[#1C3325] dark:text-[#7DE0A2]'
-                        : 'bg-[#FDECEC] text-[#C23C3C] dark:bg-[#381E22] dark:text-[#F3989B]'
+                      isTransfer
+                        ? 'bg-secondary text-foreground'
+                        : isPositive
+                          ? 'bg-[#E8F5EC] text-[#247040] dark:bg-[#1C3325] dark:text-[#7DE0A2]'
+                          : 'bg-[#FDECEC] text-[#C23C3C] dark:bg-[#381E22] dark:text-[#F3989B]'
                     }`}
                   >
                     {formattedAmount}

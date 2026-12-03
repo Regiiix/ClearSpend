@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   Receipt,
   PieChart,
+  PiggyBank,
   Settings,
   Plus,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ export const BottomNav = memo(function BottomNav() {
     { name: 'Dashboard', href: '/', icon: LayoutGrid },
     { name: 'Ledger', href: '/transactions', icon: Receipt },
     { name: 'Budget', href: '/budget', icon: PieChart },
+    { name: 'Savings', href: '/savings', icon: PiggyBank },
     { name: 'Settings', href: '/settings', icon: Settings },
   ];
 
@@ -33,7 +35,7 @@ export const BottomNav = memo(function BottomNav() {
     <div className="fixed bottom-3 left-0 right-0 z-40 md:hidden flex items-center justify-center px-3 pointer-events-none pb-[env(safe-area-inset-bottom,0px)] select-none">
       <nav
         aria-label="Mobile Floating Dock"
-        className="pointer-events-auto flex items-center justify-between gap-1 bg-card/95 backdrop-blur-md border border-black/5 dark:border-white/10 shadow-dock rounded-full px-2.5 py-1.5 max-w-sm w-full"
+        className="pointer-events-auto flex items-center justify-between gap-1 bg-card/95 backdrop-blur-md border border-black/5 dark:border-white/10 shadow-dock rounded-full px-2.5 py-1.5 max-w-md w-full"
       >
         {NAV_ITEMS.map((item) => {
           const isActive = pathname === item.href || pendingHref === item.href;

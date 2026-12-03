@@ -77,7 +77,7 @@ export const TopHeader = memo(function TopHeader() {
     setLocalSearch(searchQuery);
   }, [searchQuery]);
 
-  const firstName = userProfile.name ? userProfile.name.split(' ')[0] : 'Jeffrey';
+  const firstName = userProfile.name ? userProfile.name.split(' ')[0] : 'there';
 
   // Find alert budgets for notifications (guard limitAmount > 0)
   const alertBudgets = budgetGoals.filter(

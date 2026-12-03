@@ -8,7 +8,6 @@ import { X, Check, Target, Trash2 } from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
-import { CATEGORIES } from '@/lib/constants';
 import { BudgetGoal } from '@/lib/types';
 import { formatCurrency } from '@/lib/utils';
 
@@ -29,14 +28,14 @@ interface BudgetModalProps {
 }
 
 export function BudgetModal({ isOpen, onClose, editingGoal }: BudgetModalProps) {
-  const { budgetGoals, addBudgetGoal, updateBudgetGoal, deleteBudgetGoal, currency } = useFinance();
+  const { budgetGoals, allCategories, addBudgetGoal, updateBudgetGoal, deleteBudgetGoal, currency } = useFinance();
   const { showToast } = useToast();
   const { confirmAction } = useConfirmation();
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const expenseCategories = CATEGORIES.filter((c) => c.type === 'expense' || c.type === 'both');
+  const expenseCategories = allCategories.filter((c) => c.type === 'expense' || c.type === 'both');
   const existingCategorySet = new Set(budgetGoals.map((b) => b.category.toLowerCase()));
   const firstUnbudgetedCategory =
     expenseCategories.find((c) => !existingCategorySet.has(c.name.toLowerCase()))?.name ||

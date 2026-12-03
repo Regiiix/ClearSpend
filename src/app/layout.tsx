@@ -21,6 +21,7 @@ export const metadata: Metadata = {
   },
   description:
     'A minimalist personal finance and ledger application designed for clear budgeting, expense tracking, and frictionless record keeping.',
+  manifest: '/manifest.json',
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: '32x32' },

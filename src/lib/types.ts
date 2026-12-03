@@ -1,4 +1,4 @@
-export type TransactionType = 'income' | 'expense';
+export type TransactionType = 'income' | 'expense' | 'transfer';
 
 export interface Transaction {
   id: string;
@@ -7,6 +7,8 @@ export interface Transaction {
   category: string;
   date: string; // ISO format (YYYY-MM-DD)
   note?: string;
+  accountId?: string;
+  toAccountId?: string;
 }
 
 export interface BudgetGoal {
@@ -14,6 +16,43 @@ export interface BudgetGoal {
   category: string;
   limitAmount: number;
   currentSpent: number;
+}
+
+export type AccountType = 'cash' | 'bank' | 'savings' | 'ewallet' | 'credit';
+
+export interface Account {
+  id: string;
+  name: string;
+  type: AccountType;
+  openingBalance: number;
+  last4?: string;
+  colorScheme?: 'sage' | 'emerald' | 'dark' | 'amber';
+}
+
+export interface SavingsGoal {
+  id: string;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  targetDate?: string;
+  accountId?: string;
+  icon?: string;
+  color?: string;
+}
+
+export type RecurringFrequency = 'weekly' | 'biweekly' | 'monthly';
+
+export interface RecurringRule {
+  id: string;
+  title: string;
+  type: 'income' | 'expense';
+  amount: number;
+  category: string;
+  accountId?: string;
+  frequency: RecurringFrequency;
+  nextDueDate: string; // YYYY-MM-DD
+  note?: string;
+  active: boolean;
 }
 
 export interface Currency {
@@ -63,8 +102,9 @@ export type SortOrder = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc';
 
 export interface FilterOptions {
   search: string;
-  type: 'all' | 'income' | 'expense';
+  type: 'all' | 'income' | 'expense' | 'transfer';
   category: string;
+  accountId?: string;
   month?: string; // 'all' or 'YYYY-MM'
   startDate?: string;
   endDate?: string;

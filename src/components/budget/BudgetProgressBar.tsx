@@ -14,8 +14,8 @@ interface BudgetProgressBarProps {
 }
 
 export function BudgetProgressBar({ goal, onEdit, onDelete }: BudgetProgressBarProps) {
-  const { currency, isPrivacyMode } = useFinance();
-  const cat = getCategoryDetails(goal.category);
+  const { currency, isPrivacyMode, customCategories } = useFinance();
+  const cat = getCategoryDetails(goal.category, customCategories);
 
   const percentage =
     goal.limitAmount > 0 ? Math.round((goal.currentSpent / goal.limitAmount) * 100) : 0;

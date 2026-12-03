@@ -5,9 +5,19 @@ import { useFinance } from '@/context/FinanceContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
 import { BudgetProgressBar } from '@/components/budget/BudgetProgressBar';
 import { BudgetModal } from '@/components/budget/BudgetModal';
-import { BudgetGoal } from '@/lib/types';
-import { formatCurrency } from '@/lib/utils';
-import { PlusCircle, Target, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { RecurringModal } from '@/components/budget/RecurringModal';
+import { BudgetGoal, RecurringRule } from '@/lib/types';
+import { formatCurrency, formatDate } from '@/lib/utils';
+import {
+  PlusCircle,
+  Target,
+  ShieldCheck,
+  AlertTriangle,
+  Repeat,
+  Play,
+  Edit2,
+  Trash2,
+} from 'lucide-react';
 
 function formatMonthLabel(ym: string): string {
   const [y, m] = ym.split('-').map(Number);
@@ -22,6 +32,9 @@ export default function BudgetPage() {
   const {
     budgetGoals,
     deleteBudgetGoal,
+    recurringRules,
+    deleteRecurringRule,
+    logRecurringRule,
     currency,
     isPrivacyMode,
     selectedMonth,
@@ -32,6 +45,8 @@ export default function BudgetPage() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<BudgetGoal | null>(null);
+  const [isRecurringOpen, setIsRecurringOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState<RecurringRule | null>(null);
 
   const handleOpenAdd = () => {
     setEditingGoal(null);
@@ -59,7 +74,17 @@ export default function BudgetPage() {
     });
   };
 
-  // High-level budget statistics
+  const handleDeleteRule = (rule: RecurringRule) => {
+    confirmAction({
+      title: 'Remove Scheduled Item?',
+      description: `Stop tracking "${rule.title}" in recurring bills & income?`,
+      confirmLabel: 'Remove Item',
+      cancelLabel: 'Keep Item',
+      isDestructive: true,
+      onConfirm: () => deleteRecurringRule(rule.id),
+    });
+  };
+
   const totalBudgeted = budgetGoals.reduce((sum, b) => sum + b.limitAmount, 0);
   const totalSpentInBudgets = budgetGoals.reduce((sum, b) => sum + b.currentSpent, 0);
   const totalRemaining = totalBudgeted - totalSpentInBudgets;
@@ -77,16 +102,18 @@ export default function BudgetPage() {
   const maskOrFormat = (val: number) =>
     isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(val, currency.symbol);
 
+  const todayISO = new Date().toISOString().split('T')[0];
+
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
-            Budget Goals & Limits
+            Budget Goals &amp; Recurring Bills
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Set spending guardrails to reduce overspending and maintain healthy cash reserves.
+            Set category spending caps and schedule recurring salary or monthly bills.
           </p>
         </div>
 
@@ -213,11 +240,125 @@ export default function BudgetPage() {
         )}
       </section>
 
-      {/* Add / Edit Budget Goal Modal */}
+      {/* Recurring Income & Bills Section */}
+      <section aria-labelledby="recurring-heading" className="space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 id="recurring-heading" className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Repeat className="w-4 h-4 text-primary" aria-hidden="true" />
+              <span>Recurring Income &amp; Bills</span>
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Log regular salaries, rent, or subscriptions in one click when due.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingRule(null);
+              setIsRecurringOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground text-xs font-bold touch-target"
+          >
+            <PlusCircle className="w-4 h-4" aria-hidden="true" />
+            <span>Add Recurring Item</span>
+          </button>
+        </div>
+
+        {recurringRules.length === 0 ? (
+          <div className="p-8 text-center rounded-3xl border border-dashed border-border bg-card/50 text-xs text-muted-foreground">
+            No recurring income or bills scheduled yet.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {recurringRules.map((rule) => {
+              const isDue = rule.active && rule.nextDueDate <= todayISO;
+              const isIncome = rule.type === 'income';
+
+              return (
+                <div
+                  key={rule.id}
+                  className="p-5 rounded-3xl bg-card border border-black/5 dark:border-white/5 shadow-soft-card flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm font-bold text-foreground truncate">{rule.title}</h3>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary text-muted-foreground capitalize">
+                        {rule.frequency}
+                      </span>
+                      {isDue && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                          Due Now
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {rule.category} • Next due {formatDate(rule.nextDueDate)}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                    <span
+                      className={`text-sm font-extrabold tabular-nums mr-1 ${
+                        isIncome
+                          ? 'text-[#226E3F] dark:text-[#7CE0A2]'
+                          : 'text-[#B83838] dark:text-[#F3989B]'
+                      }`}
+                    >
+                      {isIncome ? '+' : '-'}
+                      {maskOrFormat(rule.amount)}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => logRecurringRule(rule.id)}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold touch-target"
+                      aria-label={`Log ${rule.title} now`}
+                      title="Log transaction and advance due date"
+                    >
+                      <Play className="w-3 h-3" aria-hidden="true" />
+                      <span>Log Now</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingRule(rule);
+                        setIsRecurringOpen(true);
+                      }}
+                      className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary touch-target flex items-center justify-center"
+                      aria-label={`Edit ${rule.title}`}
+                    >
+                      <Edit2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRule(rule)}
+                      className="p-2 rounded-xl text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 touch-target flex items-center justify-center"
+                      aria-label={`Delete ${rule.title}`}
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Modals */}
       <BudgetModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         editingGoal={editingGoal}
+      />
+      <RecurringModal
+        isOpen={isRecurringOpen}
+        onClose={() => setIsRecurringOpen(false)}
+        editingRule={editingRule}
       />
     </div>
   );

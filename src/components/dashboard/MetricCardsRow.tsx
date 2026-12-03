@@ -11,11 +11,13 @@ export const MetricCardsRow = memo(function MetricCardsRow() {
     totalExpense,
     totalIncome,
     netBalance,
+    previousMonthComparison,
     currency,
     transactions,
     budgetGoals,
     spendingByCategory,
     isPrivacyMode,
+    selectedMonth,
   } = useFinance();
 
   const displayCurrency = (val: number, decimals = 2) => {
@@ -29,7 +31,6 @@ export const MetricCardsRow = memo(function MetricCardsRow() {
       ? Math.max(0, Math.round(((totalIncome - totalExpense) / totalIncome) * 100))
       : 0;
 
-  // Dynamic sparkline heights based on top 5 expense categories
   const topCategories = spendingByCategory.slice(0, 5);
   const maxCatAmount = topCategories[0]?.amount || 1;
   const barHeights = [0, 1, 2, 3, 4].map((idx) => {
@@ -37,6 +38,8 @@ export const MetricCardsRow = memo(function MetricCardsRow() {
     if (!item || totalExpense <= 0) return 20;
     return Math.max(24, Math.round((item.amount / maxCatAmount) * 100));
   });
+
+  const periodTag = selectedMonth === 'all' ? 'All time' : 'This period';
 
   return (
     <section
@@ -59,12 +62,13 @@ export const MetricCardsRow = memo(function MetricCardsRow() {
           <p className="text-2xl font-bold tracking-tight text-foreground mt-1 tabular-nums truncate">
             {displayCurrency(totalExpense)}
           </p>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
-            {spendingByCategory.length} expense {spendingByCategory.length === 1 ? 'category' : 'categories'}
+          <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+            {previousMonthComparison.expenseDeltaPct !== null
+              ? `${previousMonthComparison.expenseDeltaPct > 0 ? '+' : ''}${previousMonthComparison.expenseDeltaPct}% vs. last month`
+              : `${spendingByCategory.length} expense ${spendingByCategory.length === 1 ? 'category' : 'categories'}`}
           </p>
         </div>
 
-        {/* Dynamic Micro Vertical Bar Sparkline */}
         <div className="flex items-end gap-1 h-9 px-1 shrink-0" aria-hidden="true">
           {barHeights.map((pct, i) => (
             <span
@@ -99,24 +103,29 @@ export const MetricCardsRow = memo(function MetricCardsRow() {
             <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5 tabular-nums truncate">
               {displayCurrency(totalIncome)}
             </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+              {previousMonthComparison.incomeDeltaPct !== null
+                ? `${previousMonthComparison.incomeDeltaPct > 0 ? '+' : ''}${previousMonthComparison.incomeDeltaPct}% vs. last month`
+                : periodTag}
+            </p>
           </div>
         </div>
       </Link>
 
-      {/* 3. Signature Sage Net Balance Card */}
+      {/* 3. Signature Sage Net Worth Card (All-Time) */}
       <Link
         href="/transactions"
         className="p-5 rounded-3xl bg-primary text-primary-foreground shadow-soft-card border border-primary flex items-center justify-between relative overflow-hidden hover:bg-primary-hover transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-        title="Click to review complete ledger and net balance"
+        title="Click to review complete ledger and net worth"
       >
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-primary-foreground/85">Net Balance</p>
+          <p className="text-xs font-semibold text-primary-foreground/85">Net Worth</p>
           <p className="text-2xl font-bold tracking-tight text-primary-foreground mt-1 tabular-nums truncate">
             {displayCurrency(netBalance)}
           </p>
           {totalIncome > 0 && (
             <p className="text-[11px] text-primary-foreground/80 mt-0.5 tabular-nums">
-              {savingsRate}% saved this period
+              {savingsRate}% saved {selectedMonth === 'all' ? 'overall' : 'this period'}
             </p>
           )}
         </div>

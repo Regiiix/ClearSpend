@@ -26,11 +26,23 @@ beforeAll(() => {
 });
 
 function TestDashboardWrapper() {
-  const { isPrivacyMode, securityPin } = useFinance();
+  const { isPrivacyMode, securityPin, unlockApp } = useFinance();
+  const [unlockResult, setUnlockResult] = React.useState<string>('pending');
   return (
     <div>
       <div data-testid="privacy-status">{isPrivacyMode ? 'masked' : 'visible'}</div>
       <div data-testid="pin-status">{securityPin || 'none'}</div>
+      <div data-testid="unlock-result">{unlockResult}</div>
+      <button
+        type="button"
+        onClick={async () => {
+          const bad = await unlockApp('9999');
+          const good = await unlockApp('1234');
+          setUnlockResult(!bad && good ? 'verified' : 'failed');
+        }}
+      >
+        Verify PIN Hash
+      </button>
       <SecurityCard />
       <SecurityModal />
       <WalletCardsWidget />
@@ -100,7 +112,13 @@ describe('Dashboard Interactive Features & Feedback Integration Tests', () => {
     await waitFor(() => {
       expect(screen.getByText(/security pin set successfully!/i)).toBeInTheDocument();
     });
-    expect(screen.getByTestId('pin-status').textContent).toBe('1234');
+    expect(screen.getByTestId('pin-status').textContent).toMatch(/^sha256:/);
+    expect(screen.getByTestId('pin-status').textContent).not.toBe('1234');
+
+    fireEvent.click(screen.getByRole('button', { name: /verify pin hash/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('unlock-result').textContent).toBe('verified');
+    });
   });
 
   it('handles Privacy Shield toggle: masks balances and triggers status change', async () => {

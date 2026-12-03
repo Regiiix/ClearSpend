@@ -10,14 +10,13 @@ import {
 } from 'recharts';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, getCategoryDetails } from '@/lib/utils';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
-import { CATEGORIES } from '@/lib/constants';
 import { BarChart3, Table2, PieChart as PieIcon } from 'lucide-react';
 
 export const SpendingChart = memo(function SpendingChart() {
   const router = useRouter();
-  const { spendingByCategory, currency, totalExpense, setSearchQuery, isPrivacyMode } = useFinance();
+  const { spendingByCategory, currency, totalExpense, setSearchQuery, isPrivacyMode, customCategories } = useFinance();
   const { showToast } = useToast();
   const [viewMode, setViewMode] = useState<'chart' | 'table'>('chart');
   const [isMounted, setIsMounted] = useState(false);
@@ -228,7 +227,7 @@ export const SpendingChart = memo(function SpendingChart() {
           {/* Right Column: Semantic Button Cards for Each Category */}
           <div className="lg:col-span-7 flex flex-col gap-2.5 w-full">
             {spendingByCategory.map((item, idx) => {
-              const catDef = CATEGORIES.find((c) => c.name.toLowerCase() === item.name.toLowerCase());
+              const catDef = getCategoryDetails(item.name, customCategories);
               const isHovered = activeCategoryIndex === idx;
 
               return (
@@ -312,7 +311,7 @@ export const SpendingChart = memo(function SpendingChart() {
             </thead>
             <tbody className="divide-y divide-border/60">
               {spendingByCategory.map((row) => {
-                const catDef = CATEGORIES.find((c) => c.name.toLowerCase() === row.name.toLowerCase());
+                const catDef = getCategoryDetails(row.name, customCategories);
                 return (
                   <tr
                     key={row.name}

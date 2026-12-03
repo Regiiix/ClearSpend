@@ -33,8 +33,12 @@ export function formatDate(dateStr: string): string {
   });
 }
 
-export function getCategoryDetails(name: string): CategoryDefinition {
-  const found = CATEGORIES.find(
+export function getCategoryDetails(
+  name: string,
+  extraCategories: CategoryDefinition[] = []
+): CategoryDefinition {
+  const pool = extraCategories.length > 0 ? [...CATEGORIES, ...extraCategories] : CATEGORIES;
+  const found = pool.find(
     (c) => c.name.toLowerCase() === name.toLowerCase() || c.id === name.toLowerCase()
   );
   if (found) return found;

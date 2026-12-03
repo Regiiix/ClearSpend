@@ -4,16 +4,26 @@ import React, { useEffect, useRef } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { X, ArrowDownRight, ArrowUpRight, Calendar, Tag, FileText, Check, Trash2 } from 'lucide-react';
+import {
+  X,
+  ArrowDownRight,
+  ArrowUpRight,
+  ArrowLeftRight,
+  Calendar,
+  Tag,
+  FileText,
+  Check,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
-import { CATEGORIES } from '@/lib/constants';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { cn, formatCurrency } from '@/lib/utils';
 
 const transactionSchema = z.object({
-  type: z.enum(['expense', 'income']),
+  type: z.enum(['expense', 'income', 'transfer']),
   amount: z
     .number({ invalid_type_error: 'Please enter a valid amount' })
     .positive('Amount must be greater than zero')
@@ -21,6 +31,8 @@ const transactionSchema = z.object({
   category: z.string().min(1, 'Please select a category'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Please enter a valid date (YYYY-MM-DD)'),
   note: z.string().max(200, 'Note cannot exceed 200 characters').optional(),
+  accountId: z.string().optional(),
+  toAccountId: z.string().optional(),
 });
 
 type FormValues = z.infer<typeof transactionSchema>;
@@ -32,8 +44,11 @@ export function TransactionModal() {
     addTransaction,
     updateTransaction,
     deleteTransaction,
+    addTransfer,
     editingTransaction,
     currency,
+    accounts,
+    allCategories,
   } = useFinance();
 
   const { showToast } = useToast();
@@ -42,10 +57,7 @@ export function TransactionModal() {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
 
-  const getTodayISO = () => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
-  };
+  const getTodayISO = () => new Date().toISOString().split('T')[0];
 
   const {
     register,
@@ -63,18 +75,19 @@ export function TransactionModal() {
       category: 'Groceries',
       date: getTodayISO(),
       note: '',
+      accountId: accounts[0]?.id || '',
+      toAccountId: accounts[1]?.id || accounts[0]?.id || '',
     },
   });
 
   const selectedType = watch('type');
   const selectedCategory = watch('category');
 
-  // Filter categories by selected transaction type
-  const availableCategories = CATEGORIES.filter(
-    (c) => c.type === selectedType || c.type === 'both'
-  );
+  const availableCategories =
+    selectedType === 'transfer'
+      ? []
+      : allCategories.filter((c) => c.type === selectedType || c.type === 'both');
 
-  // Sync form values when editingTransaction changes or modal opens
   useEffect(() => {
     if (isAddModalOpen) {
       if (editingTransaction) {
@@ -84,6 +97,8 @@ export function TransactionModal() {
           category: editingTransaction.category,
           date: editingTransaction.date,
           note: editingTransaction.note || '',
+          accountId: editingTransaction.accountId || accounts[0]?.id || '',
+          toAccountId: editingTransaction.toAccountId || accounts[1]?.id || '',
         });
       } else {
         reset({
@@ -92,6 +107,8 @@ export function TransactionModal() {
           category: 'Groceries',
           date: getTodayISO(),
           note: '',
+          accountId: accounts[0]?.id || '',
+          toAccountId: accounts[1]?.id || accounts[0]?.id || '',
         });
       }
 
@@ -99,27 +116,26 @@ export function TransactionModal() {
         dialogRef.current.showModal();
       }
 
-      // Auto focus on amount input for frictionless entry
       setTimeout(() => {
         amountInputRef.current?.focus();
       }, 50);
-    } else {
-      if (dialogRef.current && dialogRef.current.open) {
-        dialogRef.current.close();
-      }
+    } else if (dialogRef.current?.open) {
+      dialogRef.current.close();
     }
-  }, [isAddModalOpen, editingTransaction, reset]);
+  }, [isAddModalOpen, editingTransaction, accounts, reset]);
 
-  // When switching type (expense <-> income), auto-select first available category
-  const handleTypeChange = (newType: 'expense' | 'income') => {
+  const handleTypeChange = (newType: 'expense' | 'income' | 'transfer') => {
     setValue('type', newType);
-    const validCats = CATEGORIES.filter((c) => c.type === newType || c.type === 'both');
+    if (newType === 'transfer') {
+      setValue('category', 'Account Transfer');
+      return;
+    }
+    const validCats = allCategories.filter((c) => c.type === newType || c.type === 'both');
     if (!validCats.some((c) => c.name === selectedCategory)) {
       setValue('category', validCats[0]?.name || '');
     }
   };
 
-  // Safe dismiss confirmation if user has unsaved edits
   const handleDismiss = () => {
     if (isDirty) {
       confirmAction({
@@ -129,16 +145,13 @@ export function TransactionModal() {
         confirmLabel: 'Discard Changes',
         cancelLabel: 'Keep Editing',
         isDestructive: true,
-        onConfirm: () => {
-          closeAddModal();
-        },
+        onConfirm: () => closeAddModal(),
       });
     } else {
       closeAddModal();
     }
   };
 
-  // Close modal when backdrop is clicked (Modern Web Guidance light-dismiss)
   const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
     if (e.target === dialogRef.current) {
       handleDismiss();
@@ -146,13 +159,35 @@ export function TransactionModal() {
   };
 
   const onSubmit = (data: FormValues) => {
+    if (data.type === 'transfer' && !editingTransaction) {
+      if (!data.accountId || !data.toAccountId || data.accountId === data.toAccountId) {
+        showToast({
+          title: 'Validation Error',
+          description: 'Please choose two different accounts for a transfer.',
+          type: 'error',
+        });
+        return;
+      }
+      addTransfer({
+        fromAccountId: data.accountId,
+        toAccountId: data.toAccountId,
+        amount: Number(data.amount),
+        date: data.date,
+        note: data.note,
+      });
+      closeAddModal();
+      return;
+    }
+
     if (editingTransaction) {
       updateTransaction(editingTransaction.id, {
         type: data.type,
         amount: Number(data.amount),
-        category: data.category,
+        category: data.type === 'transfer' ? 'Account Transfer' : data.category,
         date: data.date,
         note: data.note?.trim() || undefined,
+        accountId: data.accountId || undefined,
+        toAccountId: data.type === 'transfer' ? data.toAccountId || undefined : undefined,
       });
     } else {
       addTransaction({
@@ -161,12 +196,12 @@ export function TransactionModal() {
         category: data.category,
         date: data.date,
         note: data.note?.trim() || undefined,
+        accountId: data.accountId || undefined,
       });
     }
     closeAddModal();
   };
 
-  // Failed notification when user attempts to submit invalid data
   const onInvalid = (formErrors: any) => {
     const errorMsg =
       formErrors.amount?.message ||
@@ -221,13 +256,13 @@ export function TransactionModal() {
             <p className="text-[11px] sm:text-xs text-muted-foreground">
               {editingTransaction
                 ? 'Update transaction amount, category or note'
-                : 'Frictionless entry for income or expense'}
+                : 'Frictionless entry for income, expense, or transfer'}
             </p>
           </div>
           <button
             type="button"
             onClick={handleDismiss}
-            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-2 focus-visible:ring-primary touch-target"
+            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary focus-visible:ring-2 focus-visible:ring-primary touch-target flex items-center justify-center"
             aria-label="Close dialog"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -236,7 +271,7 @@ export function TransactionModal() {
 
         {/* Form Body */}
         <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto max-h-[75vh]">
-          {/* 1. Large Segmented Control (Income vs Expense) */}
+          {/* 1. Segmented Control (Expense / Income / Transfer) */}
           <div>
             <label className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
               Transaction Flow
@@ -244,7 +279,7 @@ export function TransactionModal() {
             <div
               role="radiogroup"
               aria-label="Transaction Type"
-              className="grid grid-cols-2 gap-1.5 sm:gap-2 p-1 sm:p-1.5 bg-secondary rounded-2xl"
+              className={`grid ${accounts.length >= 2 ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 p-1 bg-secondary rounded-2xl`}
             >
               <button
                 type="button"
@@ -252,14 +287,14 @@ export function TransactionModal() {
                 aria-checked={selectedType === 'expense'}
                 onClick={() => handleTypeChange('expense')}
                 className={cn(
-                  'flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl font-bold text-xs sm:text-sm transition-all touch-target focus-visible:ring-2 focus-visible:ring-rose-500',
+                  'flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl font-bold text-xs transition-all touch-target focus-visible:ring-2 focus-visible:ring-rose-500',
                   selectedType === 'expense'
                     ? 'bg-[#B83838] text-white shadow-md'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
-                <ArrowDownRight className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-                <span className="truncate">Money Out (Expense)</span>
+                <ArrowDownRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" aria-hidden="true" />
+                <span className="truncate">Money Out</span>
               </button>
 
               <button
@@ -268,19 +303,37 @@ export function TransactionModal() {
                 aria-checked={selectedType === 'income'}
                 onClick={() => handleTypeChange('income')}
                 className={cn(
-                  'flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl font-bold text-xs sm:text-sm transition-all touch-target focus-visible:ring-2 focus-visible:ring-emerald-500',
+                  'flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl font-bold text-xs transition-all touch-target focus-visible:ring-2 focus-visible:ring-emerald-500',
                   selectedType === 'income'
                     ? 'bg-[#226E3F] text-white shadow-md'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
-                <ArrowUpRight className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-                <span className="truncate">Money In (Income)</span>
+                <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" aria-hidden="true" />
+                <span className="truncate">Money In</span>
               </button>
+
+              {accounts.length >= 2 && (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={selectedType === 'transfer'}
+                  onClick={() => handleTypeChange('transfer')}
+                  className={cn(
+                    'flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl font-bold text-xs transition-all touch-target focus-visible:ring-2 focus-visible:ring-primary',
+                    selectedType === 'transfer'
+                      ? 'bg-[#315446] text-white shadow-md'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" aria-hidden="true" />
+                  <span className="truncate">Transfer</span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* 2. Numeric Keypad-Friendly Oversized Input for Amount (Zero Overlap Flex Design) */}
+          {/* 2. Numeric Keypad-Friendly Oversized Input for Amount */}
           <div>
             <label
               htmlFor="tx-amount"
@@ -327,67 +380,128 @@ export function TransactionModal() {
             )}
           </div>
 
-          {/* 3. Category Selector with Recognizable Icons */}
-          <div>
-            <label
-              htmlFor="tx-category"
-              className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1.5"
-            >
-              <Tag className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Category</span>
-            </label>
-
-            {/* Visual Icon Grid for Top Categories */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
-              {availableCategories.slice(0, 6).map((cat) => {
-                const isSelected = selectedCategory === cat.name;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setValue('category', cat.name, { shouldValidate: true })}
-                    className={cn(
-                      'flex items-center gap-2.5 p-2.5 rounded-2xl border text-left text-xs font-medium transition-all touch-target focus-visible:ring-2 focus-visible:ring-primary',
-                      isSelected
-                        ? 'border-primary bg-primary/10 text-primary font-bold shadow-sm'
-                        : 'border-border bg-card hover:bg-secondary text-foreground'
-                    )}
+          {/* Account Selector(s) */}
+          {accounts.length > 0 && (
+            selectedType === 'transfer' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="tx-from-account" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
+                    From Account
+                  </label>
+                  <select
+                    id="tx-from-account"
+                    {...register('accountId')}
+                    className="w-full px-3.5 py-2.5 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
                   >
-                    <div
-                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: `${cat.color}20` }}
-                    >
-                      <CategoryIcon name={cat.icon} color={cat.color} className="w-4 h-4" />
-                    </div>
-                    <span className="truncate">{cat.name}</span>
-                  </button>
-                );
-              })}
-            </div>
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="tx-to-account" className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
+                    To Account
+                  </label>
+                  <select
+                    id="tx-to-account"
+                    {...register('toAccountId')}
+                    className="w-full px-3.5 py-2.5 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
+                  >
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label
+                  htmlFor="tx-account"
+                  className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 flex items-center gap-1.5"
+                >
+                  <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Account</span>
+                </label>
+                <select
+                  id="tx-account"
+                  {...register('accountId')}
+                  className="w-full px-4 py-2.5 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )
+          )}
 
-            {/* Dropdown for All Categories */}
-            <div className="relative">
-              <select
-                id="tx-category"
-                {...register('category')}
-                className="w-full px-4 py-3 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
-                aria-describedby={errors.category ? 'tx-category-error' : undefined}
+          {/* 3. Category Selector (hidden for transfers) */}
+          {selectedType !== 'transfer' && (
+            <div>
+              <label
+                htmlFor="tx-category"
+                className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1.5"
               >
-                {availableCategories.map((cat) => (
-                  <option key={cat.id} value={cat.name}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {errors.category && (
-              <p id="tx-category-error" className="text-xs text-rose-500 font-medium mt-1.5" role="alert">
-                {errors.category.message}
-              </p>
-            )}
-          </div>
+                <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Category</span>
+              </label>
 
-          {/* 4. Date Picker (Defaults to today) */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
+                {availableCategories.slice(0, 6).map((cat) => {
+                  const isSelected = selectedCategory === cat.name;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setValue('category', cat.name, { shouldValidate: true })}
+                      className={cn(
+                        'flex items-center gap-2.5 p-2.5 rounded-2xl border text-left text-xs font-medium transition-all touch-target focus-visible:ring-2 focus-visible:ring-primary',
+                        isSelected
+                          ? 'border-primary bg-primary/10 text-primary font-bold shadow-sm'
+                          : 'border-border bg-card hover:bg-secondary text-foreground'
+                      )}
+                    >
+                      <div
+                        className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: `${cat.color}20` }}
+                      >
+                        <CategoryIcon name={cat.icon} color={cat.color} className="w-4 h-4" />
+                      </div>
+                      <span className="truncate">{cat.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative">
+                <select
+                  id="tx-category"
+                  {...register('category')}
+                  className="w-full px-4 py-3 bg-background border border-input rounded-2xl text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-primary focus:outline-none touch-target"
+                  aria-describedby={errors.category ? 'tx-category-error' : undefined}
+                >
+                  {availableCategories.map((cat) => (
+                    <option key={cat.id} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {errors.category && (
+                <p id="tx-category-error" className="text-xs text-rose-500 font-medium mt-1.5" role="alert">
+                  {errors.category.message}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* 4. Date Picker */}
           <div>
             <label
               htmlFor="tx-date"
@@ -429,7 +543,7 @@ export function TransactionModal() {
             />
           </div>
 
-          {/* 6. Primary Action: Large Full-Width "Save Record" Button or Edit/Delete Actions */}
+          {/* 6. Primary Action */}
           <div className="pt-2">
             {editingTransaction ? (
               <div className="flex flex-col sm:flex-row items-center gap-3">
