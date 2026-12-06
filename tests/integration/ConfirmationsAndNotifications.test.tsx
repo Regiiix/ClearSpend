@@ -10,6 +10,7 @@ import { FinanceProvider, useFinance } from '@/context/FinanceContext';
 import { ConfirmationProvider } from '@/context/ConfirmationContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { ThemeProvider } from '@/context/ThemeContext';
+import { seedDemoStorage } from '../helpers/seedDemoStorage';
 
 function TestWrapper({ children }: { children: React.ReactNode }) {
   return (
@@ -28,6 +29,7 @@ function TestWrapper({ children }: { children: React.ReactNode }) {
 describe('System-wide Confirmations and Notifications Integration Tests', () => {
   beforeEach(() => {
     localStorage.clear();
+    seedDemoStorage();
   });
 
   it('verifies transaction deletion workflow: confirmation prompt -> cancel preserves -> confirm deletes with undo toast', async () => {

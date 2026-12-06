@@ -9,6 +9,7 @@ import { TransfersWidget } from '@/components/dashboard/TransfersWidget';
 import { FinanceProvider, useFinance } from '@/context/FinanceContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { ConfirmationProvider } from '@/context/ConfirmationContext';
+import { seedDemoStorage } from '../helpers/seedDemoStorage';
 
 // Mock ResizeObserver for Recharts in jsdom
 beforeAll(() => {
@@ -67,6 +68,7 @@ function renderComponent() {
 describe('Dashboard Interactive Features & Feedback Integration Tests', () => {
   beforeEach(() => {
     localStorage.clear();
+    seedDemoStorage();
   });
 
   it('handles SecurityModal: validation failure on mismatch/length and success on valid PIN', async () => {

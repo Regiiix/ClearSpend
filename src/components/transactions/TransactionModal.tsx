@@ -15,12 +15,13 @@ import {
   Check,
   Trash2,
   Wallet,
+  Zap,
 } from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
 import { useToast } from '@/context/ToastContext';
 import { useConfirmation } from '@/context/ConfirmationContext';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
-import { cn, formatCurrency, getLocalTodayISO } from '@/lib/utils';
+import { cn, formatCurrency, getLocalTodayISO, evaluateAmountExpression } from '@/lib/utils';
 
 const transactionSchema = z.object({
   type: z.enum(['expense', 'income', 'transfer']),
@@ -45,6 +46,7 @@ export function TransactionModal() {
     updateTransaction,
     deleteTransaction,
     addTransfer,
+    addQuickTemplate,
     editingTransaction,
     initialModalType,
     lastUsedAccountId,
@@ -63,6 +65,8 @@ export function TransactionModal() {
   const mouseDownOnBackdropRef = useRef(false);
 
   const [amountText, setAmountText] = useState('');
+  const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+  const [templateLabel, setTemplateLabel] = useState('');
 
   const {
     register,
@@ -100,6 +104,8 @@ export function TransactionModal() {
 
   useEffect(() => {
     if (isAddModalOpen && !isAppLocked) {
+      setSaveAsTemplate(false);
+      setTemplateLabel('');
       if (editingTransaction) {
         setAmountText(String(editingTransaction.amount));
         const fromAcc = editingTransaction.accountId || defaultAccountId;
@@ -249,6 +255,16 @@ export function TransactionModal() {
         note: data.note?.trim() || undefined,
         accountId: data.accountId || undefined,
       });
+      if (saveAsTemplate && data.type !== 'transfer') {
+        addQuickTemplate({
+          label: templateLabel.trim() || data.note?.trim() || data.category,
+          type: data.type,
+          amount: Number(data.amount),
+          category: data.category,
+          accountId: data.accountId || undefined,
+          note: data.note?.trim() || undefined,
+        });
+      }
     }
     closeAddModal();
   };
@@ -428,16 +444,32 @@ export function TransactionModal() {
                 value={amountText}
                 onChange={(e) => {
                   const raw = e.target.value;
-                  if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) return;
+                  if (raw !== '' && !/^[0-9.+\-*/()\s]*$/.test(raw)) return;
                   setAmountText(raw);
-                  const num = raw === '' || raw === '.' ? undefined : parseFloat(raw);
-                  setValue('amount', num as any, { shouldDirty: true, shouldValidate: Boolean(errors.amount) });
+                  const evaluated = evaluateAmountExpression(raw);
+                  setValue('amount', evaluated as any, {
+                    shouldDirty: true,
+                    shouldValidate: Boolean(errors.amount),
+                  });
+                }}
+                onBlur={() => {
+                  if (/[+\-*/()]/.test(amountText)) {
+                    const resolved = evaluateAmountExpression(amountText);
+                    if (resolved !== null) {
+                      setAmountText(String(resolved));
+                    }
+                  }
                 }}
                 className="w-full py-2 text-3xl sm:text-4xl font-black bg-transparent text-foreground placeholder:text-muted-foreground/30 focus:outline-none tabular-nums"
                 aria-describedby={errors.amount ? 'tx-amount-error' : undefined}
                 aria-invalid={!!errors.amount}
               />
             </div>
+            {/[+\-*/()]/.test(amountText) && evaluateAmountExpression(amountText) !== null && (
+              <p className="text-xs font-semibold text-primary mt-1.5 tabular-nums">
+                = {formatCurrency(evaluateAmountExpression(amountText)!, currency.symbol)}
+              </p>
+            )}
             {errors.amount && (
               <p id="tx-amount-error" className="text-xs text-rose-600 dark:text-rose-400 font-medium mt-1.5" role="alert">
                 {errors.amount.message}
@@ -623,6 +655,39 @@ export function TransactionModal() {
               />
             </div>
           </div>
+
+          {!editingTransaction && selectedType !== 'transfer' && (
+            <div className="p-3 rounded-2xl bg-secondary/40 border border-border/60 space-y-2">
+              <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer select-none">
+                <input
+                  id="tx-save-template"
+                  type="checkbox"
+                  checked={saveAsTemplate}
+                  onChange={(e) => setSaveAsTemplate(e.target.checked)}
+                  className="w-4 h-4 rounded border-input accent-[#315446]"
+                />
+                <Zap className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                <span>Pin as 1-tap Quick Template</span>
+              </label>
+
+              {saveAsTemplate && (
+                <div>
+                  <label htmlFor="tx-template-label" className="sr-only">
+                    Quick template name
+                  </label>
+                  <input
+                    id="tx-template-label"
+                    type="text"
+                    value={templateLabel}
+                    onChange={(e) => setTemplateLabel(e.target.value)}
+                    placeholder={`Template label (default: ${selectedCategory})`}
+                    maxLength={40}
+                    className="w-full px-3 py-2 rounded-xl bg-background border border-input text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 6. Primary Action */}
           <div className="pt-1">

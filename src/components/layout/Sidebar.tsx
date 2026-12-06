@@ -36,12 +36,15 @@ export const Sidebar = memo(function Sidebar() {
     setPendingHref(null);
   }, [pathname]);
 
-  const initials = userProfile.name
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2) || 'JM';
+  const initials =
+    userProfile.name
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((n) => n[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2) || 'CS';
 
   return (
     <aside

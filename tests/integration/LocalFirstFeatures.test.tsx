@@ -9,6 +9,7 @@ import { OnboardingModal } from '@/components/modals/OnboardingModal';
 import { AccountsWidget } from '@/components/dashboard/AccountsWidget';
 import SavingsPage from '@/app/savings/page';
 import TransactionsPage from '@/app/transactions/page';
+import { seedDemoStorage } from '../helpers/seedDemoStorage';
 
 function Wrapper({ children }: { children: React.ReactNode }) {
   return (
@@ -51,6 +52,10 @@ describe('Integration Test: Local-First Personal Finance Features', () => {
     const heading = await screen.findByRole('heading', { name: /welcome to clearspend/i });
     expect(heading).toBeInTheDocument();
 
+    // Before onboarding completes, the underlying state must be completely empty
+    expect(screen.getByTestId('tx-count').textContent).toBe('0');
+    expect(screen.getByTestId('acc-count').textContent).toBe('0');
+
     fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Jamie Cruz' } });
     fireEvent.change(screen.getByLabelText(/preferred currency/i), { target: { value: 'USD' } });
     fireEvent.click(screen.getByRole('radio', { name: /start fresh/i }));
@@ -60,11 +65,155 @@ describe('Integration Test: Local-First Personal Finance Features', () => {
       expect(screen.getByTestId('user-name').textContent).toBe('Jamie Cruz');
       expect(screen.getByTestId('currency-code').textContent).toBe('USD');
       expect(screen.getByTestId('tx-count').textContent).toBe('0');
-      expect(screen.getByTestId('acc-count').textContent).toBe('1');
+      expect(screen.getByTestId('acc-count').textContent).toBe('0');
     });
   });
 
+  it('starts a brand-new visit with 0 accounts, 0 records, blank profile, and opens Onboarding', async () => {
+    function EmptyCheckHarness() {
+      const {
+        accounts,
+        transactions,
+        budgetGoals,
+        savingsGoals,
+        cards,
+        userProfile,
+        hasCompletedOnboarding,
+      } = useFinance();
+      return (
+        <div>
+          <span data-testid="empty-accounts">{accounts.length}</span>
+          <span data-testid="empty-tx">{transactions.length}</span>
+          <span data-testid="empty-budgets">{budgetGoals.length}</span>
+          <span data-testid="empty-savings">{savingsGoals.length}</span>
+          <span data-testid="empty-cards">{cards.length}</span>
+          <span data-testid="empty-name">{userProfile.name}</span>
+          <span data-testid="empty-onboarded">{String(hasCompletedOnboarding)}</span>
+          <OnboardingModal />
+        </div>
+      );
+    }
+
+    render(
+      <Wrapper>
+        <EmptyCheckHarness />
+      </Wrapper>
+    );
+
+    expect(await screen.findByRole('heading', { name: /welcome to clearspend/i })).toBeInTheDocument();
+    expect(screen.getByTestId('empty-accounts').textContent).toBe('0');
+    expect(screen.getByTestId('empty-tx').textContent).toBe('0');
+    expect(screen.getByTestId('empty-budgets').textContent).toBe('0');
+    expect(screen.getByTestId('empty-savings').textContent).toBe('0');
+    expect(screen.getByTestId('empty-cards').textContent).toBe('0');
+    expect(screen.getByTestId('empty-name').textContent).toBe('');
+    expect(screen.getByTestId('empty-onboarded').textContent).toBe('false');
+  });
+
+  it('automatically cleans up legacy untouched auto-seeded demo storage on load', async () => {
+    localStorage.setItem(
+      'budget_app_accounts_v1',
+      JSON.stringify([{ id: 'acc-cash', name: 'Cash Wallet', type: 'cash', openingBalance: 5000 }])
+    );
+    localStorage.setItem(
+      'budget_app_transactions_v2',
+      JSON.stringify([
+        {
+          id: 'tx-1',
+          type: 'income',
+          amount: 45000,
+          category: 'Salary',
+          date: '2026-12-01',
+          accountId: 'acc-bank',
+        },
+      ])
+    );
+    localStorage.setItem(
+      'budget_app_user_profile_v2',
+      JSON.stringify({ name: 'Alex Rivera', email: 'hello@clearspend.local' })
+    );
+
+    function LegacyCleanupHarness() {
+      const { accounts, transactions, userProfile, hasCompletedOnboarding } = useFinance();
+      return (
+        <div>
+          <span data-testid="cleanup-accounts">{accounts.length}</span>
+          <span data-testid="cleanup-tx">{transactions.length}</span>
+          <span data-testid="cleanup-name">{userProfile.name}</span>
+          <span data-testid="cleanup-onboarded">{String(hasCompletedOnboarding)}</span>
+          <OnboardingModal />
+        </div>
+      );
+    }
+
+    render(
+      <Wrapper>
+        <LegacyCleanupHarness />
+      </Wrapper>
+    );
+
+    expect(await screen.findByRole('heading', { name: /welcome to clearspend/i })).toBeInTheDocument();
+    expect(screen.getByTestId('cleanup-accounts').textContent).toBe('0');
+    expect(screen.getByTestId('cleanup-tx').textContent).toBe('0');
+    expect(screen.getByTestId('cleanup-name').textContent).toBe('');
+    expect(screen.getByTestId('cleanup-onboarded').textContent).toBe('false');
+    expect(localStorage.getItem('budget_app_transactions_v2')).toBeNull();
+    expect(localStorage.getItem('budget_app_accounts_v1')).toBeNull();
+    expect(localStorage.getItem('budget_app_user_profile_v2')).toBeNull();
+  });
+
+  it('preserves real user-created data even when budget_app_onboarded_v1 is absent', async () => {
+    localStorage.setItem(
+      'budget_app_accounts_v1',
+      JSON.stringify([{ id: 'acc-user-1', name: 'BPI Checking', type: 'bank', openingBalance: 12000 }])
+    );
+    localStorage.setItem(
+      'budget_app_transactions_v2',
+      JSON.stringify([
+        {
+          id: 'tx-user-1',
+          type: 'expense',
+          amount: 350,
+          category: 'Groceries',
+          date: '2026-12-01',
+          note: 'Local market',
+          accountId: 'acc-user-1',
+        },
+      ])
+    );
+    localStorage.setItem(
+      'budget_app_user_profile_v2',
+      JSON.stringify({ name: 'Jordan Lee', email: 'jordan@example.com' })
+    );
+
+    function PreservedUserHarness() {
+      const { accounts, transactions, userProfile, hasCompletedOnboarding } = useFinance();
+      return (
+        <div>
+          <span data-testid="user-accounts">{accounts.length}</span>
+          <span data-testid="user-tx">{transactions.length}</span>
+          <span data-testid="user-profile-name">{userProfile.name}</span>
+          <span data-testid="user-onboarded">{String(hasCompletedOnboarding)}</span>
+        </div>
+      );
+    }
+
+    render(
+      <Wrapper>
+        <PreservedUserHarness />
+      </Wrapper>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('user-onboarded').textContent).toBe('true');
+    });
+    expect(screen.getByTestId('user-accounts').textContent).toBe('1');
+    expect(screen.getByTestId('user-tx').textContent).toBe('1');
+    expect(screen.getByTestId('user-profile-name').textContent).toBe('Jordan Lee');
+  });
+
   it('updates account balances on Transfer without inflating Money In or Money Out', async () => {
+    seedDemoStorage();
     function TransferHarness() {
       const { accounts, accountBalances, addAccount, addTransfer, totalIncome, totalExpense } =
         useFinance();
@@ -129,6 +278,7 @@ describe('Integration Test: Local-First Personal Finance Features', () => {
   });
 
   it('creates a Savings Goal and updates progress on deposit', async () => {
+    seedDemoStorage();
     render(
       <Wrapper>
         <SavingsPage />
@@ -154,6 +304,7 @@ describe('Integration Test: Local-First Personal Finance Features', () => {
   });
 
   it('supports Custom Categories, Recurring Bill logging, CSV Import, Bulk Delete Undo, and cross-tab storage sync', async () => {
+    seedDemoStorage();
     function FullWorkflowHarness() {
       const {
         allCategories,

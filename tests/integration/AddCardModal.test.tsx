@@ -1,11 +1,12 @@
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { AddCardModal } from '@/components/modals/AddCardModal';
 import { WalletCardsWidget } from '@/components/dashboard/WalletCardsWidget';
 import { FinanceProvider, useFinance } from '@/context/FinanceContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { ConfirmationProvider } from '@/context/ConfirmationContext';
+import { seedDemoStorage } from '../helpers/seedDemoStorage';
 
 function TestWalletApp() {
   const { cards } = useFinance();
@@ -33,6 +34,11 @@ function TestWrapper() {
 }
 
 describe('Integration Test: AddCardModal & WalletCardsWidget', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    seedDemoStorage();
+  });
+
   it('opens modal, validates card number and name, and adds valid card to wallet', async () => {
     render(<TestWrapper />);
 

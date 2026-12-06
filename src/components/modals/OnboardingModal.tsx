@@ -58,7 +58,7 @@ export function OnboardingModal() {
     const cashNum = parseFloat(startingCash);
     const bankNum = parseFloat(startingBank);
     completeOnboarding({
-      name: name.trim() || 'ClearSpend User',
+      name: name.trim(),
       currency: chosenCurrency,
       mode,
       startingCash: Number.isFinite(cashNum) && cashNum > 0 ? cashNum : undefined,
@@ -258,9 +258,14 @@ export function OnboardingModal() {
           {/* Optional Starting Balances for Start Fresh Mode */}
           {mode === 'fresh' && (
             <div className="p-3.5 rounded-2xl bg-secondary/40 border border-border/60 space-y-2.5">
-              <p className="text-xs font-bold text-foreground">
-                Starting Balances (Optional)
-              </p>
+              <div>
+                <p className="text-xs font-bold text-foreground">
+                  Starting Balances (Optional)
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Leave blank to start with 0 accounts and add them anytime.
+                </p>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label

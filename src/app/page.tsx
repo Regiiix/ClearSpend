@@ -10,6 +10,7 @@ import { AccountsWidget } from '@/components/dashboard/AccountsWidget';
 import { TransfersWidget } from '@/components/dashboard/TransfersWidget';
 import { SavingsGoalsWidget } from '@/components/dashboard/SavingsGoalsWidget';
 import { InsightsCard } from '@/components/dashboard/InsightsCard';
+import { formatCurrency } from '@/lib/utils';
 import {
   Calendar,
   ChevronLeft,
@@ -21,6 +22,8 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   ArrowDownRight,
+  Zap,
+  X,
 } from 'lucide-react';
 
 function formatMonthLabel(ym: string): string {
@@ -42,7 +45,13 @@ export default function DashboardPage() {
     isDemoMode,
     clearAllData,
     dueRecurringRules,
+    upcomingRecurringRules,
     logAllDueRecurring,
+    quickTemplates,
+    runQuickTemplate,
+    deleteQuickTemplate,
+    currency,
+    isPrivacyMode,
     lastBackupAt,
     transactions,
   } = useFinance();
@@ -168,6 +177,14 @@ export default function DashboardPage() {
                 Start Fresh
               </button>
             </div>
+          ) : upcomingRecurringRules.length > 0 ? (
+            <Link
+              href="/budget"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-border text-foreground text-xs font-semibold hover:bg-secondary transition-colors shadow-sm"
+            >
+              <Repeat className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+              <span>{upcomingRecurringRules.length} upcoming in 7d</span>
+            </Link>
           ) : showBackupReminder ? (
             <Link
               href="/settings"
@@ -213,6 +230,48 @@ export default function DashboardPage() {
           <span>Transfer</span>
         </button>
       </section>
+
+      {/* Pinned 1-Tap Quick Templates (shown only when user has pinned templates) */}
+      {quickTemplates.length > 0 && (
+        <section aria-label="Quick Templates" className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
+            <Zap className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+            <span>Quick Templates</span>
+          </span>
+          {quickTemplates.map((tpl) => {
+            const amtDisplay = isPrivacyMode
+              ? `${currency.symbol}•••`
+              : formatCurrency(tpl.amount, currency.symbol, 0);
+            return (
+              <div
+                key={tpl.id}
+                className="inline-flex items-center rounded-full bg-card border border-border shadow-sm pl-3 pr-1 py-1 gap-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => runQuickTemplate(tpl.id)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-foreground hover:text-primary transition-colors py-1"
+                  title={`Log ${tpl.label} (${amtDisplay})`}
+                >
+                  <Zap className="w-3 h-3 text-primary shrink-0" aria-hidden="true" />
+                  <span>{tpl.label}</span>
+                  <span className="text-muted-foreground font-semibold tabular-nums">
+                    · {amtDisplay}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteQuickTemplate(tpl.id)}
+                  aria-label={`Remove template ${tpl.label}`}
+                  className="p-1.5 rounded-full text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                >
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       {/* Key Metrics */}
       <MetricCardsRow />

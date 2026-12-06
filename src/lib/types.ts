@@ -40,7 +40,17 @@ export interface SavingsGoal {
   color?: string;
 }
 
-export type RecurringFrequency = 'weekly' | 'biweekly' | 'monthly';
+export type RecurringFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
+
+export interface QuickTemplate {
+  id: string;
+  label: string;
+  type: 'expense' | 'income';
+  amount: number;
+  category: string;
+  accountId?: string;
+  note?: string;
+}
 
 export interface RecurringRule {
   id: string;

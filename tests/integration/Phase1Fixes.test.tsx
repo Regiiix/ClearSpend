@@ -10,6 +10,7 @@ import { SecurityModal } from '@/components/modals/SecurityModal';
 import { SavingsGoalModal } from '@/components/savings/SavingsGoalModal';
 import SettingsPage from '@/app/settings/page';
 import { parseTransactionsCSV } from '@/lib/csv';
+import { seedDemoStorage } from '../helpers/seedDemoStorage';
 
 beforeAll(() => {
   global.ResizeObserver = class ResizeObserver {
@@ -36,6 +37,7 @@ describe('Phase 1 Fixes Verification', () => {
     localStorage.clear();
     sessionStorage.clear();
     window.location.hash = '';
+    seedDemoStorage();
   });
 
   it('BalanceTrajectoryCard ignores transfers and includes opening balances in Table summary', async () => {

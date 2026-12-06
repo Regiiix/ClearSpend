@@ -34,6 +34,8 @@ export default function SavingsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal | null>(null);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [syncEnabled, setSyncEnabled] = useState<Record<string, boolean>>({});
+  const [syncAccountIds, setSyncAccountIds] = useState<Record<string, string>>({});
 
   const maskOrFormat = (val: number) =>
     isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(val, currency.symbol);
@@ -53,12 +55,20 @@ export default function SavingsPage() {
     });
   };
 
-  const handleAdjust = (goalId: string, sign: 1 | -1) => {
-    const raw = amounts[goalId] || '';
+  const getGoalSyncAccountId = (goal: SavingsGoal): string | undefined => {
+    if (!syncEnabled[goal.id] || accounts.length === 0) return undefined;
+    if (syncAccountIds[goal.id]) return syncAccountIds[goal.id];
+    const alt = accounts.find((a) => a.id !== goal.accountId);
+    return alt?.id || accounts[0]?.id;
+  };
+
+  const handleAdjust = (goal: SavingsGoal, sign: 1 | -1) => {
+    const raw = amounts[goal.id] || '';
     const parsed = parseFloat(raw);
     if (!Number.isFinite(parsed) || parsed <= 0) return;
-    contributeToSavingsGoal(goalId, sign * parsed);
-    setAmounts((prev) => ({ ...prev, [goalId]: '' }));
+    const syncAccId = getGoalSyncAccountId(goal);
+    contributeToSavingsGoal(goal.id, sign * parsed, syncAccId ? { syncWithAccountId: syncAccId } : undefined);
+    setAmounts((prev) => ({ ...prev, [goal.id]: '' }));
   };
 
   return (
@@ -169,6 +179,10 @@ export default function SavingsPage() {
             const rawVal = amounts[goal.id] || '';
             const parsedVal = parseFloat(rawVal);
             const hasValidCustomAmount = Number.isFinite(parsedVal) && parsedVal > 0;
+            const defaultSyncAccId =
+              accounts.find((a) => a.id !== goal.accountId)?.id || accounts[0]?.id || '';
+            const selectedSyncAccId = syncAccountIds[goal.id] || defaultSyncAccId;
+            const isSyncChecked = Boolean(syncEnabled[goal.id] && accounts.length > 0);
 
             return (
               <article
@@ -271,7 +285,14 @@ export default function SavingsPage() {
                       <button
                         key={preset}
                         type="button"
-                        onClick={() => contributeToSavingsGoal(goal.id, preset)}
+                        onClick={() => {
+                          const syncAccId = getGoalSyncAccountId(goal);
+                          contributeToSavingsGoal(
+                            goal.id,
+                            preset,
+                            syncAccId ? { syncWithAccountId: syncAccId } : undefined
+                          );
+                        }}
                         aria-label={`Quick deposit ${preset} to ${goal.name}`}
                         className="px-2.5 py-1.5 rounded-xl bg-secondary hover:bg-primary/10 hover:text-primary dark:hover:text-accent-foreground text-xs font-bold text-foreground transition-colors tabular-nums"
                       >
@@ -279,6 +300,39 @@ export default function SavingsPage() {
                       </button>
                     ))}
                   </div>
+
+                  {accounts.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <label className="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={isSyncChecked}
+                          onChange={(e) =>
+                            setSyncEnabled((prev) => ({ ...prev, [goal.id]: e.target.checked }))
+                          }
+                          aria-label={`Sync with account for ${goal.name}`}
+                          className="w-3.5 h-3.5 rounded border-input accent-[#315446]"
+                        />
+                        <span>Sync with account</span>
+                      </label>
+                      {isSyncChecked && (
+                        <select
+                          aria-label={`Account to sync with ${goal.name}`}
+                          value={selectedSyncAccId}
+                          onChange={(e) =>
+                            setSyncAccountIds((prev) => ({ ...prev, [goal.id]: e.target.value }))
+                          }
+                          className="px-2.5 py-1 rounded-xl bg-background border border-input text-[11px] font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                        >
+                          {accounts.map((acc) => (
+                            <option key={acc.id} value={acc.id}>
+                              {acc.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                     <label htmlFor={`adjust-${goal.id}`} className="sr-only">
@@ -300,7 +354,7 @@ export default function SavingsPage() {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleAdjust(goal.id, 1)}
+                        onClick={() => handleAdjust(goal, 1)}
                         disabled={!hasValidCustomAmount}
                         className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-sm touch-target disabled:opacity-45"
                         aria-label={`Deposit to ${goal.name}`}
@@ -310,7 +364,7 @@ export default function SavingsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleAdjust(goal.id, -1)}
+                        onClick={() => handleAdjust(goal, -1)}
                         disabled={!hasValidCustomAmount || goal.currentAmount <= 0}
                         className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold touch-target disabled:opacity-45"
                         aria-label={`Withdraw from ${goal.name}`}

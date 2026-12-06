@@ -3,12 +3,12 @@ import {
   AccountType,
   CategoryDefinition,
   Currency,
+  QuickTemplate,
   RecurringFrequency,
   RecurringRule,
   SavingsGoal,
   Transaction,
   TransactionType,
-  UserProfile,
   WalletCard,
 } from './types';
 
@@ -33,6 +33,7 @@ export interface ValidatedBackupData {
   savingsGoals?: SavingsGoal[];
   customCategories?: CategoryDefinition[];
   recurringRules?: RecurringRule[];
+  quickTemplates?: QuickTemplate[];
   currency?: Currency;
   userProfile?: ValidatedUserProfileUpdate;
   cards?: WalletCard[];
@@ -49,7 +50,13 @@ const COLOR_SCHEMES = new Set<NonNullable<Account['colorScheme']>>([
 ]);
 const CATEGORY_TYPES = new Set<CategoryDefinition['type']>(['expense', 'income', 'both']);
 const RECURRING_TYPES = new Set<RecurringRule['type']>(['income', 'expense']);
-const RECURRING_FREQUENCIES = new Set<RecurringFrequency>(['weekly', 'biweekly', 'monthly']);
+const RECURRING_FREQUENCIES = new Set<RecurringFrequency>([
+  'weekly',
+  'biweekly',
+  'monthly',
+  'quarterly',
+  'yearly',
+]);
 
 function isPlainObject(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
@@ -315,6 +322,32 @@ export function validateBackupPayload(
   });
   if (cards === null) return { success: false };
 
+  const quickTemplates = validateArray<QuickTemplate>(raw.quickTemplates, (item) => {
+    if (!isPlainObject(item)) return null;
+    if (
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.label) ||
+      typeof item.type !== 'string' ||
+      !RECURRING_TYPES.has(item.type as QuickTemplate['type']) ||
+      !isFinitePositive(item.amount) ||
+      !isNonEmptyString(item.category) ||
+      !isOptionalString(item.accountId) ||
+      !isOptionalString(item.note)
+    ) {
+      return null;
+    }
+    return {
+      id: item.id,
+      label: item.label,
+      type: item.type as QuickTemplate['type'],
+      amount: item.amount,
+      category: item.category,
+      accountId: item.accountId,
+      note: item.note,
+    };
+  });
+  if (quickTemplates === null) return { success: false };
+
   return {
     success: true,
     data: {
@@ -324,6 +357,7 @@ export function validateBackupPayload(
       savingsGoals,
       customCategories,
       recurringRules,
+      quickTemplates,
       currency,
       userProfile,
       cards,

@@ -15,6 +15,10 @@ const TransferModal = dynamic(
   () => import('@/components/modals/TransferModal').then((m) => m.TransferModal),
   { ssr: false }
 );
+const ReconcileModal = dynamic(
+  () => import('@/components/modals/ReconcileModal').then((m) => m.ReconcileModal),
+  { ssr: false }
+);
 import {
   Plus,
   ArrowLeftRight,
@@ -25,6 +29,7 @@ import {
   CreditCard,
   Edit2,
   Trash2,
+  Scale,
 } from 'lucide-react';
 
 const TYPE_META: Record<AccountType, { label: string; icon: typeof Wallet }> = {
@@ -49,6 +54,7 @@ export const AccountsWidget = memo(function AccountsWidget() {
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [reconcilingAccount, setReconcilingAccount] = useState<Account | null>(null);
 
   const totalAcrossAccounts = accounts.reduce(
     (sum, acc) => sum + (accountBalances[acc.id] ?? acc.openingBalance),
@@ -121,6 +127,17 @@ export const AccountsWidget = memo(function AccountsWidget() {
           <p className="text-[11px] text-muted-foreground mt-0.5 mb-3">
             Add your cash wallet, bank account, or e-wallet to track live balances.
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingAccount(null);
+              setIsAccountModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#315446] hover:bg-[#264338] text-white text-xs font-bold shadow-sm transition-all active:scale-95 touch-target"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+            <span>Add Your First Account</span>
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
@@ -158,6 +175,15 @@ export const AccountsWidget = memo(function AccountsWidget() {
                   </span>
                   <button
                     type="button"
+                    onClick={() => setReconcilingAccount(acc)}
+                    className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-secondary touch-target flex items-center justify-center"
+                    aria-label={`Adjust balance for ${acc.name}`}
+                    title="Adjust actual balance"
+                  >
+                    <Scale className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setEditingAccount(acc);
                       setIsAccountModalOpen(true);
@@ -168,17 +194,15 @@ export const AccountsWidget = memo(function AccountsWidget() {
                   >
                     <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
-                  {accounts.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(acc)}
-                      className="p-2 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 touch-target flex items-center justify-center"
-                      aria-label={`Delete ${acc.name}`}
-                      title="Remove account"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(acc)}
+                    className="p-2 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 touch-target flex items-center justify-center"
+                    aria-label={`Delete ${acc.name}`}
+                    title="Remove account"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
             );
@@ -197,6 +221,13 @@ export const AccountsWidget = memo(function AccountsWidget() {
         <TransferModal
           isOpen={isTransferOpen}
           onClose={() => setIsTransferOpen(false)}
+        />
+      ) : null}
+      {reconcilingAccount ? (
+        <ReconcileModal
+          isOpen={true}
+          onClose={() => setReconcilingAccount(null)}
+          account={reconcilingAccount}
         />
       ) : null}
     </article>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatCurrency, formatDate, getCategoryDetails, generateId } from '@/lib/utils';
+import { formatCurrency, formatDate, getCategoryDetails, generateId, evaluateAmountExpression } from '@/lib/utils';
 import { validateBackupPayload } from '@/lib/backupValidation';
 
 describe('utils: formatCurrency', () => {
@@ -105,9 +105,28 @@ describe('backupValidation: validateBackupPayload', () => {
           type: 'expense',
           amount: 8000,
           category: 'Housing & Rent',
-          frequency: 'monthly',
+          frequency: 'quarterly',
           nextDueDate: '2026-12-01',
           active: true,
+        },
+        {
+          id: 'r-2',
+          title: 'Annual Insurance',
+          type: 'expense',
+          amount: 12000,
+          category: 'Utilities & Bills',
+          frequency: 'yearly',
+          nextDueDate: '2027-01-01',
+          active: true,
+        },
+      ],
+      quickTemplates: [
+        {
+          id: 'tpl-1',
+          label: 'Commute',
+          type: 'expense',
+          amount: 50,
+          category: 'Transportation',
         },
       ],
       currency: { code: 'PHP', symbol: '₱', name: 'Philippine Peso' },
@@ -118,6 +137,7 @@ describe('backupValidation: validateBackupPayload', () => {
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.transactions).toHaveLength(1);
+      expect(result.data.quickTemplates).toHaveLength(1);
       expect(result.data.currency?.code).toBe('PHP');
     }
   });
@@ -139,5 +159,32 @@ describe('backupValidation: validateBackupPayload', () => {
         ],
       }).success
     ).toBe(false);
+    expect(
+      validateBackupPayload({
+        quickTemplates: [
+          { id: 'tpl-1', label: 'Bad', type: 'expense', amount: -5, category: 'Groceries' },
+        ],
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe('utils: evaluateAmountExpression', () => {
+  it('evaluates plain numbers and arithmetic expressions with rounding', () => {
+    expect(evaluateAmountExpression('250')).toBe(250);
+    expect(evaluateAmountExpression('120+45')).toBe(165);
+    expect(evaluateAmountExpression('650/2')).toBe(325);
+    expect(evaluateAmountExpression('(100+50)*2')).toBe(300);
+    expect(evaluateAmountExpression('100/3')).toBe(33.33);
+    expect(evaluateAmountExpression(' 45.50 + 14.25 ')).toBe(59.75);
+  });
+
+  it('returns null for invalid, zero, negative, or division-by-zero inputs', () => {
+    expect(evaluateAmountExpression('')).toBeNull();
+    expect(evaluateAmountExpression('0')).toBeNull();
+    expect(evaluateAmountExpression('50-100')).toBeNull();
+    expect(evaluateAmountExpression('100/0')).toBeNull();
+    expect(evaluateAmountExpression('120+')).toBeNull();
+    expect(evaluateAmountExpression('alert(1)')).toBeNull();
   });
 });

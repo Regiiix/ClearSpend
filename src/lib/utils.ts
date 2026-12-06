@@ -102,3 +102,116 @@ export function generateId(): string {
   }
   return 'id-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now();
 }
+
+/**
+ * Safely evaluates simple arithmetic amount expressions (e.g. "120+45", "(100+50)/2")
+ * using a pure recursive-descent parser without eval or Function.
+ * Returns null if the expression is malformed, divides by zero, or resolves <= 0.
+ */
+export function evaluateAmountExpression(raw: string): number | null {
+  const input = raw.trim();
+  if (!input || !/^[0-9.+\-*/()\s]+$/.test(input)) {
+    return null;
+  }
+
+  let idx = 0;
+
+  const skipWhitespace = () => {
+    while (idx < input.length && /\s/.test(input[idx])) {
+      idx++;
+    }
+  };
+
+  const parseNumber = (): number | null => {
+    skipWhitespace();
+    const start = idx;
+    let hasDigit = false;
+    let hasDot = false;
+
+    while (idx < input.length) {
+      const ch = input[idx];
+      if (ch >= '0' && ch <= '9') {
+        hasDigit = true;
+        idx++;
+      } else if (ch === '.' && !hasDot) {
+        hasDot = true;
+        idx++;
+      } else {
+        break;
+      }
+    }
+
+    if (!hasDigit) return null;
+    const num = Number(input.slice(start, idx));
+    return Number.isFinite(num) ? num : null;
+  };
+
+  let parseExpr: () => number | null;
+
+  const parseFactor = (): number | null => {
+    skipWhitespace();
+    const ch = input[idx];
+    if (ch === '+' || ch === '-') {
+      idx++;
+      const val = parseFactor();
+      if (val === null) return null;
+      return ch === '-' ? -val : val;
+    }
+    if (ch === '(') {
+      idx++;
+      const inner = parseExpr();
+      if (inner === null) return null;
+      skipWhitespace();
+      if (input[idx] !== ')') return null;
+      idx++;
+      return inner;
+    }
+    return parseNumber();
+  };
+
+  const parseTerm = (): number | null => {
+    let left = parseFactor();
+    if (left === null) return null;
+
+    while (true) {
+      skipWhitespace();
+      const op = input[idx];
+      if (op !== '*' && op !== '/') break;
+      idx++;
+      const right = parseFactor();
+      if (right === null) return null;
+      if (op === '*') {
+        left *= right;
+      } else {
+        if (right === 0) return null;
+        left /= right;
+      }
+    }
+    return left;
+  };
+
+  parseExpr = (): number | null => {
+    let left = parseTerm();
+    if (left === null) return null;
+
+    while (true) {
+      skipWhitespace();
+      const op = input[idx];
+      if (op !== '+' && op !== '-') break;
+      idx++;
+      const right = parseTerm();
+      if (right === null) return null;
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  };
+
+  const result = parseExpr();
+  skipWhitespace();
+  if (result === null || idx !== input.length || !Number.isFinite(result) || result <= 0) {
+    return null;
+  }
+
+  const rounded = Math.round(result * 100) / 100;
+  return rounded > 0 ? rounded : null;
+}

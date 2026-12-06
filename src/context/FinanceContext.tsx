@@ -12,6 +12,7 @@ import {
   RecurringRule,
   RecurringFrequency,
   CategoryDefinition,
+  QuickTemplate,
 } from '@/lib/types';
 import {
   INITIAL_TRANSACTIONS,
@@ -33,6 +34,16 @@ import { useToast } from './ToastContext';
 const LEGACY_SUBTITLE = 'Explore information and activity about your property';
 
 export const DEFAULT_USER_PROFILE: UserProfile = {
+  name: '',
+  email: '',
+  avatarUrl: '',
+  greetingSubtitle: 'Track your spending, budgets, and cash flow at a glance',
+  projectsCount: 0,
+  followersCount: 0,
+  followingCount: 0,
+};
+
+const DEMO_USER_PROFILE: UserProfile = {
   name: 'Alex Rivera',
   email: 'hello@clearspend.local',
   avatarUrl: '',
@@ -41,6 +52,53 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
   followersCount: 356,
   followingCount: 68,
 };
+
+const INITIAL_TX_ID_SET = new Set(INITIAL_TRANSACTIONS.map((t) => t.id));
+const INITIAL_ACC_ID_SET = new Set(INITIAL_ACCOUNTS.map((a) => a.id));
+
+function isLegacyUntouchedDemoStorage(
+  rawTx: string | null,
+  rawAccounts: string | null,
+  rawProfile: string | null
+): boolean {
+  if (!rawTx && !rawAccounts && !rawProfile) return false;
+  try {
+    if (rawProfile) {
+      const p = JSON.parse(rawProfile) as Partial<UserProfile> | null;
+      if (!p || typeof p !== 'object') return false;
+      const name = p.name ?? '';
+      const email = p.email ?? '';
+      const isSeedName = name === '' || name === 'Alex Rivera' || name === 'Carlic Bolomboy';
+      const isSeedEmail =
+        email === '' || email === 'hello@clearspend.local' || email === 'carlic@gmai.com';
+      if (!isSeedName || !isSeedEmail) return false;
+    }
+
+    if (rawTx) {
+      const txs = JSON.parse(rawTx) as unknown;
+      if (!Array.isArray(txs)) return false;
+      for (const tx of txs) {
+        if (!tx || typeof tx !== 'object' || !INITIAL_TX_ID_SET.has((tx as Transaction).id)) {
+          return false;
+        }
+      }
+    }
+
+    if (rawAccounts) {
+      const accs = JSON.parse(rawAccounts) as unknown;
+      if (!Array.isArray(accs)) return false;
+      for (const acc of accs) {
+        if (!acc || typeof acc !== 'object' || !INITIAL_ACC_ID_SET.has((acc as Account).id)) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function getCurrentMonthISO(): string {
   const now = new Date();
@@ -58,6 +116,15 @@ function getPreviousMonthISO(ym: string): string | null {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+function addMonthsClamped(y: number, m: number, d: number, monthsToAdd: number): string {
+  const zeroBasedMonth = m - 1 + monthsToAdd;
+  const targetYear = y + Math.floor(zeroBasedMonth / 12);
+  const targetMonthIndex = ((zeroBasedMonth % 12) + 12) % 12;
+  const daysInTargetMonth = new Date(targetYear, targetMonthIndex + 1, 0).getDate();
+  const clampedDay = Math.min(d, daysInTargetMonth);
+  return `${targetYear}-${String(targetMonthIndex + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
 function advanceDateByFrequency(dateISO: string, freq: RecurringFrequency): string {
   const [y, m, d] = dateISO.split('-').map(Number);
   if (!y || !m || !d) return getTodayISO();
@@ -69,12 +136,13 @@ function advanceDateByFrequency(dateISO: string, freq: RecurringFrequency): stri
     const dt = new Date(y, m - 1, d + 14);
     return getLocalTodayISO(dt);
   }
-  // Monthly: clamp day to last day of target month so Jan 31 -> Feb 28/29 instead of Mar 3
-  const targetYear = m === 12 ? y + 1 : y;
-  const targetMonthIndex = m % 12; // 0-based (Jan=0, Feb=1, ...)
-  const daysInTargetMonth = new Date(targetYear, targetMonthIndex + 1, 0).getDate();
-  const clampedDay = Math.min(d, daysInTargetMonth);
-  return `${targetYear}-${String(targetMonthIndex + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+  if (freq === 'quarterly') {
+    return addMonthsClamped(y, m, d, 3);
+  }
+  if (freq === 'yearly') {
+    return addMonthsClamped(y, m, d, 12);
+  }
+  return addMonthsClamped(y, m, d, 1);
 }
 
 function escapeCsvCell(value: string | number): string {
@@ -124,6 +192,8 @@ interface FinanceContextType {
   allCategories: CategoryDefinition[];
   recurringRules: RecurringRule[];
   dueRecurringRules: RecurringRule[];
+  upcomingRecurringRules: RecurringRule[];
+  quickTemplates: QuickTemplate[];
   currency: Currency;
   userProfile: UserProfile;
   searchQuery: string;
@@ -157,10 +227,18 @@ interface FinanceContextType {
   addAccount: (account: Omit<Account, 'id'>) => void;
   updateAccount: (id: string, updates: Partial<Account>) => void;
   deleteAccount: (id: string) => void;
+  reconcileAccountBalance: (accountId: string, actualBalance: number) => void;
+  addQuickTemplate: (tpl: Omit<QuickTemplate, 'id'>) => void;
+  deleteQuickTemplate: (id: string) => void;
+  runQuickTemplate: (id: string) => void;
   addSavingsGoal: (goal: Omit<SavingsGoal, 'id'>) => void;
   updateSavingsGoal: (id: string, updates: Partial<SavingsGoal>) => void;
   deleteSavingsGoal: (id: string) => void;
-  contributeToSavingsGoal: (goalId: string, deltaAmount: number) => void;
+  contributeToSavingsGoal: (
+    goalId: string,
+    deltaAmount: number,
+    options?: { syncWithAccountId?: string }
+  ) => void;
   addCustomCategory: (cat: Omit<CategoryDefinition, 'id'>) => void;
   deleteCustomCategory: (id: string) => void;
   addRecurringRule: (rule: Omit<RecurringRule, 'id'>) => void;
@@ -177,7 +255,12 @@ interface FinanceContextType {
   exportDataJSON: () => string;
   exportTransactionsCSV: () => string;
   importDataJSON: (jsonString: string) => boolean;
-  importTransactionsCSV: (csvText: string) => { imported: number; skipped: number; error?: string };
+  importTransactionsCSV: (csvText: string) => {
+    imported: number;
+    skipped: number;
+    duplicates?: number;
+    error?: string;
+  };
   lastBackupAt: string | null;
   storageStats: StorageUsageStats;
   lastAddedTx: Transaction | null;
@@ -237,6 +320,7 @@ const STORAGE_KEYS = {
   SAVINGS_GOALS: 'budget_app_savings_goals_v1',
   CUSTOM_CATEGORIES: 'budget_app_custom_categories_v1',
   RECURRING_RULES: 'budget_app_recurring_rules_v1',
+  TEMPLATES: 'budget_app_templates_v1',
   ONBOARDED: 'budget_app_onboarded_v1',
   DEMO_MODE: 'budget_app_demo_mode_v1',
   LAST_BACKUP: 'budget_app_last_backup_v1',
@@ -250,19 +334,20 @@ const SESSION_KEYS = {
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const { showToast } = useToast();
 
-  const [transactions, setTransactions] = useState<Transaction[]>(INITIAL_TRANSACTIONS);
-  const [budgetGoals, setBudgetGoals] = useState<BudgetGoal[]>(INITIAL_BUDGET_GOALS);
-  const [accounts, setAccounts] = useState<Account[]>(INITIAL_ACCOUNTS);
-  const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>(INITIAL_SAVINGS_GOALS);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [budgetGoals, setBudgetGoals] = useState<BudgetGoal[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
   const [customCategories, setCustomCategories] = useState<CategoryDefinition[]>([]);
-  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>(INITIAL_RECURRING_RULES);
+  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
+  const [quickTemplates, setQuickTemplates] = useState<QuickTemplate[]>([]);
   const [currency, setCurrencyState] = useState<Currency>(CURRENCIES[0]);
   const [userProfile, setUserProfileState] = useState<UserProfile>(DEFAULT_USER_PROFILE);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthISO);
   const [isInitialized, setIsInitialized] = useState(false);
 
-  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(true);
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
   const [isReopenedOnboarding, setIsReopenedOnboarding] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
@@ -272,8 +357,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     percentUsed: 0,
   });
 
-  // Legacy cards state
-  const [cards, setCards] = useState<WalletCard[]>(INITIAL_CARDS);
+  // Wallet cards state (empty by default until added or Demo Mode chosen)
+  const [cards, setCards] = useState<WalletCard[]>([]);
   const [isAddCardModalOpen, setIsAddCardModalOpen] = useState(false);
   const openAddCardModal = useCallback(() => setIsAddCardModalOpen(true), []);
   const closeAddCardModal = useCallback(() => setIsAddCardModalOpen(false), []);
@@ -315,22 +400,56 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     };
 
     try {
-      const storedTx = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-      const storedBudgets = localStorage.getItem(STORAGE_KEYS.BUDGETS);
+      let storedTx = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
+      let storedBudgets = localStorage.getItem(STORAGE_KEYS.BUDGETS);
       const storedCurrency = localStorage.getItem(STORAGE_KEYS.CURRENCY);
-      const storedProfile = localStorage.getItem(STORAGE_KEYS.PROFILE);
-      const storedAccounts = localStorage.getItem(STORAGE_KEYS.ACCOUNTS);
-      const storedSavings = localStorage.getItem(STORAGE_KEYS.SAVINGS_GOALS);
-      const storedCustomCats = localStorage.getItem(STORAGE_KEYS.CUSTOM_CATEGORIES);
-      const storedRecurring = localStorage.getItem(STORAGE_KEYS.RECURRING_RULES);
+      let storedProfile = localStorage.getItem(STORAGE_KEYS.PROFILE);
+      let storedAccounts = localStorage.getItem(STORAGE_KEYS.ACCOUNTS);
+      let storedSavings = localStorage.getItem(STORAGE_KEYS.SAVINGS_GOALS);
+      let storedCustomCats = localStorage.getItem(STORAGE_KEYS.CUSTOM_CATEGORIES);
+      let storedRecurring = localStorage.getItem(STORAGE_KEYS.RECURRING_RULES);
+      let storedTemplates = localStorage.getItem(STORAGE_KEYS.TEMPLATES);
+      let storedCards = localStorage.getItem(STORAGE_KEYS.CARDS);
       const storedOnboarded = localStorage.getItem(STORAGE_KEYS.ONBOARDED);
-      const storedDemo = localStorage.getItem(STORAGE_KEYS.DEMO_MODE);
+      let storedDemo = localStorage.getItem(STORAGE_KEYS.DEMO_MODE);
       const storedBackup = localStorage.getItem(STORAGE_KEYS.LAST_BACKUP);
+
+      if (
+        storedOnboarded !== 'true' &&
+        isLegacyUntouchedDemoStorage(storedTx, storedAccounts, storedProfile)
+      ) {
+        [
+          STORAGE_KEYS.TRANSACTIONS,
+          STORAGE_KEYS.BUDGETS,
+          STORAGE_KEYS.ACCOUNTS,
+          STORAGE_KEYS.SAVINGS_GOALS,
+          STORAGE_KEYS.CUSTOM_CATEGORIES,
+          STORAGE_KEYS.RECURRING_RULES,
+          STORAGE_KEYS.TEMPLATES,
+          STORAGE_KEYS.PROFILE,
+          STORAGE_KEYS.CARDS,
+          STORAGE_KEYS.DEMO_MODE,
+        ].forEach((k) => {
+          try {
+            localStorage.removeItem(k);
+          } catch {}
+        });
+        storedTx = null;
+        storedBudgets = null;
+        storedProfile = null;
+        storedAccounts = null;
+        storedSavings = null;
+        storedCustomCats = null;
+        storedRecurring = null;
+        storedTemplates = null;
+        storedCards = null;
+        storedDemo = null;
+      }
 
       if (storedOnboarded === 'true') {
         setHasCompletedOnboarding(true);
-      } else if (storedTx || storedProfile) {
-        // Returning user or test harness pre-seeded storage
+      } else if (storedTx || storedProfile || storedAccounts) {
+        // Returning user or test harness pre-seeded storage with real data
         setHasCompletedOnboarding(true);
       } else {
         setHasCompletedOnboarding(false);
@@ -339,29 +458,33 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       setIsDemoMode(storedDemo === 'true');
       setLastBackupAt(storedBackup || null);
 
-      const parsedTx = safeJson(storedTx, INITIAL_TRANSACTIONS);
-      const nextTx = Array.isArray(parsedTx) ? parsedTx : INITIAL_TRANSACTIONS;
+      const parsedTx = safeJson<Transaction[]>(storedTx, []);
+      const nextTx = Array.isArray(parsedTx) ? parsedTx : [];
       setTransactions(nextTx);
 
-      const parsedBudgets = safeJson(storedBudgets, INITIAL_BUDGET_GOALS);
-      const nextBudgets = Array.isArray(parsedBudgets) ? parsedBudgets : INITIAL_BUDGET_GOALS;
+      const parsedBudgets = safeJson<BudgetGoal[]>(storedBudgets, []);
+      const nextBudgets = Array.isArray(parsedBudgets) ? parsedBudgets : [];
       setBudgetGoals(nextBudgets);
 
-      const parsedAccounts = safeJson(storedAccounts, INITIAL_ACCOUNTS);
-      const nextAccounts = Array.isArray(parsedAccounts) ? parsedAccounts : INITIAL_ACCOUNTS;
+      const parsedAccounts = safeJson<Account[]>(storedAccounts, []);
+      const nextAccounts = Array.isArray(parsedAccounts) ? parsedAccounts : [];
       setAccounts(nextAccounts);
 
-      const parsedSavings = safeJson(storedSavings, INITIAL_SAVINGS_GOALS);
-      const nextSavings = Array.isArray(parsedSavings) ? parsedSavings : INITIAL_SAVINGS_GOALS;
+      const parsedSavings = safeJson<SavingsGoal[]>(storedSavings, []);
+      const nextSavings = Array.isArray(parsedSavings) ? parsedSavings : [];
       setSavingsGoals(nextSavings);
 
-      const parsedCustomCats = safeJson(storedCustomCats, [] as CategoryDefinition[]);
+      const parsedCustomCats = safeJson<CategoryDefinition[]>(storedCustomCats, []);
       const nextCustomCats = Array.isArray(parsedCustomCats) ? parsedCustomCats : [];
       setCustomCategories(nextCustomCats);
 
-      const parsedRecurring = safeJson(storedRecurring, INITIAL_RECURRING_RULES);
-      const nextRecurring = Array.isArray(parsedRecurring) ? parsedRecurring : INITIAL_RECURRING_RULES;
+      const parsedRecurring = safeJson<RecurringRule[]>(storedRecurring, []);
+      const nextRecurring = Array.isArray(parsedRecurring) ? parsedRecurring : [];
       setRecurringRules(nextRecurring);
+
+      const parsedTemplates = safeJson<QuickTemplate[]>(storedTemplates, []);
+      const nextTemplates = Array.isArray(parsedTemplates) ? parsedTemplates : [];
+      setQuickTemplates(nextTemplates);
 
       const parsedCurrency = safeJson(storedCurrency, CURRENCIES[0]);
       const nextCurrency = parsedCurrency && parsedCurrency.code ? parsedCurrency : CURRENCIES[0];
@@ -384,8 +507,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       }
       setUserProfileState(nextProfile);
 
-      let nextCards = INITIAL_CARDS;
-      const storedCards = localStorage.getItem(STORAGE_KEYS.CARDS);
+      let nextCards: WalletCard[] = [];
       if (storedCards !== null) {
         const parsed = safeJson<unknown>(storedCards, null);
         if (Array.isArray(parsed)) {
@@ -409,6 +531,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         [STORAGE_KEYS.SAVINGS_GOALS]: nextSavings,
         [STORAGE_KEYS.CUSTOM_CATEGORIES]: nextCustomCats,
         [STORAGE_KEYS.RECURRING_RULES]: nextRecurring,
+        [STORAGE_KEYS.TEMPLATES]: nextTemplates,
         [STORAGE_KEYS.CURRENCY]: nextCurrency,
         [STORAGE_KEYS.PROFILE]: nextProfile,
         [STORAGE_KEYS.CARDS]: nextCards,
@@ -438,12 +561,16 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       setStorageStats(calculateLocalStorageUsage());
     } catch {
       lastSavedRefs.current = {};
-      setTransactions(INITIAL_TRANSACTIONS);
-      setBudgetGoals(INITIAL_BUDGET_GOALS);
-      setAccounts(INITIAL_ACCOUNTS);
-      setSavingsGoals(INITIAL_SAVINGS_GOALS);
+      setTransactions([]);
+      setBudgetGoals([]);
+      setAccounts([]);
+      setSavingsGoals([]);
+      setCustomCategories([]);
+      setRecurringRules([]);
+      setQuickTemplates([]);
       setCurrencyState(CURRENCIES[0]);
-      setCards(INITIAL_CARDS);
+      setUserProfileState(DEFAULT_USER_PROFILE);
+      setCards([]);
     }
   }, []);
 
@@ -479,6 +606,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         [STORAGE_KEYS.SAVINGS_GOALS]: savingsGoals,
         [STORAGE_KEYS.CUSTOM_CATEGORIES]: customCategories,
         [STORAGE_KEYS.RECURRING_RULES]: recurringRules,
+        [STORAGE_KEYS.TEMPLATES]: quickTemplates,
         [STORAGE_KEYS.CURRENCY]: currency,
         [STORAGE_KEYS.PROFILE]: userProfile,
         [STORAGE_KEYS.CARDS]: cards,
@@ -495,6 +623,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           [STORAGE_KEYS.SAVINGS_GOALS, savingsGoals],
           [STORAGE_KEYS.CUSTOM_CATEGORIES, customCategories],
           [STORAGE_KEYS.RECURRING_RULES, recurringRules],
+          [STORAGE_KEYS.TEMPLATES, quickTemplates],
           [STORAGE_KEYS.CURRENCY, currency],
           [STORAGE_KEYS.PROFILE, userProfile],
           [STORAGE_KEYS.CARDS, cards],
@@ -536,6 +665,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     savingsGoals,
     customCategories,
     recurringRules,
+    quickTemplates,
     currency,
     userProfile,
     cards,
@@ -558,12 +688,18 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       startingCash?: number;
       startingBank?: number;
     }) => {
-      const cleanName = name.trim() || 'ClearSpend User';
-      const nextProfile: UserProfile = {
-        ...DEFAULT_USER_PROFILE,
-        name: cleanName,
-        email: '',
-      };
+      const cleanName = name.trim();
+      const nextProfile: UserProfile =
+        mode === 'demo'
+          ? {
+              ...DEMO_USER_PROFILE,
+              name: cleanName || DEMO_USER_PROFILE.name,
+            }
+          : {
+              ...DEFAULT_USER_PROFILE,
+              name: cleanName,
+              email: '',
+            };
 
       setUserProfileState(nextProfile);
       setCurrencyState(chosenCurrency);
@@ -573,19 +709,16 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       setSelectedMonth(getCurrentMonthISO());
 
       if (mode === 'fresh') {
-        const cashBal =
-          startingCash !== undefined && Number.isFinite(startingCash) && startingCash > 0
-            ? startingCash
-            : 0;
-        const starterAccounts: Account[] = [
-          {
+        const starterAccounts: Account[] = [];
+        if (startingCash !== undefined && Number.isFinite(startingCash) && startingCash > 0) {
+          starterAccounts.push({
             id: 'acc-cash',
             name: 'Cash Wallet',
             type: 'cash',
-            openingBalance: cashBal,
+            openingBalance: startingCash,
             colorScheme: 'sage',
-          },
-        ];
+          });
+        }
         if (startingBank !== undefined && Number.isFinite(startingBank) && startingBank > 0) {
           starterAccounts.push({
             id: 'acc-bank',
@@ -600,6 +733,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         setAccounts(starterAccounts);
         setSavingsGoals([]);
         setRecurringRules([]);
+        setQuickTemplates([]);
         setCustomCategories([]);
         setCards([]);
       } else {
@@ -608,6 +742,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         setAccounts(INITIAL_ACCOUNTS);
         setSavingsGoals(INITIAL_SAVINGS_GOALS);
         setRecurringRules(INITIAL_RECURRING_RULES);
+        setQuickTemplates([]);
         setCustomCategories([]);
         setCards(INITIAL_CARDS);
       }
@@ -618,7 +753,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       } catch {}
 
       showToast({
-        title: `Welcome, ${cleanName}!`,
+        title: cleanName ? `Welcome, ${cleanName}!` : 'Welcome to ClearSpend!',
         description:
           mode === 'fresh'
             ? 'Your clean local ledger is ready. Start recording your finances anytime.'
@@ -875,10 +1010,21 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [isPrivacyMode, currency.symbol]
   );
 
-  // Due recurring rules
+  // Due & Upcoming (next 7 days) recurring rules
   const dueRecurringRules = useMemo(() => {
     const today = getTodayISO();
     return recurringRules.filter((r) => r.active && r.nextDueDate <= today);
+  }, [recurringRules]);
+
+  const upcomingRecurringRules = useMemo(() => {
+    const now = new Date();
+    const today = getLocalTodayISO(now);
+    const next7 = new Date(now);
+    next7.setDate(now.getDate() + 7);
+    const next7ISO = getLocalTodayISO(next7);
+    return recurringRules
+      .filter((r) => r.active && r.nextDueDate > today && r.nextDueDate <= next7ISO)
+      .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate));
   }, [recurringRules]);
 
   // Modal Open/Close handlers
@@ -1186,6 +1332,158 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [accounts, recurringRules, savingsGoals, showToast]
   );
 
+  const reconcileAccountBalance = useCallback(
+    (accountId: string, actualBalance: number) => {
+      const targetAcc = accounts.find((a) => a.id === accountId);
+      if (!targetAcc || !Number.isFinite(actualBalance)) return;
+
+      const currentBalance = accountBalances[accountId] ?? targetAcc.openingBalance;
+      const delta = Math.round((actualBalance - currentBalance) * 100) / 100;
+      if (Math.abs(delta) < 0.01) {
+        showToast({
+          title: 'Balance already up to date',
+          description: `${targetAcc.name} matches your entered balance.`,
+          type: 'info',
+        });
+        return;
+      }
+
+      const adjTx: Transaction = {
+        id: 'tx-adj-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now(),
+        type: delta > 0 ? 'income' : 'expense',
+        amount: Math.abs(delta),
+        category: delta > 0 ? 'Other Income' : 'Other Expense',
+        date: getTodayISO(),
+        accountId,
+        note: 'Balance adjustment',
+      };
+      setTransactions((prev) => [adjTx, ...prev]);
+
+      showToast({
+        title: 'Account Balance Reconciled',
+        description: `Logged ${delta > 0 ? '+' : '-'}${formatToastMoney(Math.abs(delta))} adjustment for ${targetAcc.name}.`,
+        type: 'success',
+        duration: 6000,
+        undoLabel: 'Undo',
+        undoAction: () => {
+          setTransactions((prev) => prev.filter((t) => t.id !== adjTx.id));
+          showToast({
+            title: 'Balance Adjustment Undone',
+            description: `Removed adjustment for ${targetAcc.name}.`,
+            type: 'info',
+          });
+        },
+      });
+    },
+    [accounts, accountBalances, formatToastMoney, showToast]
+  );
+
+  // Quick-Log Templates CRUD & 1-Tap Execution
+  const addQuickTemplate = useCallback(
+    (tpl: Omit<QuickTemplate, 'id'>) => {
+      const cleanLabel = tpl.label.trim();
+      if (!cleanLabel || !Number.isFinite(tpl.amount) || tpl.amount <= 0) return;
+
+      const isDup = quickTemplates.some(
+        (existing) =>
+          existing.label.toLowerCase() === cleanLabel.toLowerCase() &&
+          existing.amount === tpl.amount &&
+          existing.category === tpl.category &&
+          existing.type === tpl.type
+      );
+      if (isDup) {
+        showToast({
+          title: 'Template Already Pinned',
+          description: `"${cleanLabel}" is already in your Quick Templates.`,
+          type: 'info',
+        });
+        return;
+      }
+
+      const newTpl: QuickTemplate = {
+        ...tpl,
+        label: cleanLabel,
+        id: 'tpl-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now(),
+      };
+      setQuickTemplates((prev) => [newTpl, ...prev].slice(0, 12));
+      showToast({
+        title: 'Quick Template Pinned',
+        description: `"${cleanLabel}" (${formatToastMoney(tpl.amount)}) is ready for 1-tap logging.`,
+        type: 'success',
+      });
+    },
+    [quickTemplates, formatToastMoney, showToast]
+  );
+
+  const deleteQuickTemplate = useCallback(
+    (id: string) => {
+      const targetIndex = quickTemplates.findIndex((t) => t.id === id);
+      if (targetIndex === -1) return;
+      const removed = quickTemplates[targetIndex];
+      setQuickTemplates((prev) => prev.filter((t) => t.id !== id));
+      showToast({
+        title: 'Quick Template Removed',
+        description: removed.label,
+        type: 'info',
+        duration: 6000,
+        undoLabel: 'Undo',
+        undoAction: () => {
+          setQuickTemplates((prev) => {
+            if (prev.some((t) => t.id === removed.id)) return prev;
+            const copy = [...prev];
+            copy.splice(Math.min(targetIndex, copy.length), 0, removed);
+            return copy;
+          });
+        },
+      });
+    },
+    [quickTemplates, showToast]
+  );
+
+  const runQuickTemplate = useCallback(
+    (id: string) => {
+      const tpl = quickTemplates.find((t) => t.id === id);
+      if (!tpl) return;
+
+      const validAccountId =
+        tpl.accountId && accounts.some((a) => a.id === tpl.accountId)
+          ? tpl.accountId
+          : accounts[0]?.id;
+
+      const newTx: Transaction = {
+        id: 'tx-tpl-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now(),
+        type: tpl.type,
+        amount: tpl.amount,
+        category: tpl.category,
+        date: getTodayISO(),
+        accountId: validAccountId,
+        note: tpl.note || tpl.label,
+      };
+      setTransactions((prev) => [newTx, ...prev]);
+      setLastAddedTx(newTx);
+      if (validAccountId) {
+        setLastUsedAccountId(validAccountId);
+      }
+
+      showToast({
+        title: `Logged "${tpl.label}"`,
+        description: `${tpl.type === 'income' ? '+' : '-'}${formatToastMoney(tpl.amount)} under ${tpl.category}.`,
+        type: 'success',
+        duration: 6000,
+        undoLabel: 'Undo',
+        undoAction: () => {
+          setTransactions((prev) => prev.filter((t) => t.id !== newTx.id));
+          showToast({
+            title: 'Template Entry Undone',
+            description: `Removed ${tpl.label}.`,
+            type: 'info',
+          });
+        },
+      });
+    },
+    [quickTemplates, accounts, formatToastMoney, showToast]
+  );
+
   // Savings Goals CRUD
   const addSavingsGoal = useCallback(
     (goal: Omit<SavingsGoal, 'id'>) => {
@@ -1241,22 +1539,62 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const contributeToSavingsGoal = useCallback(
-    (goalId: string, deltaAmount: number) => {
+    (goalId: string, deltaAmount: number, options?: { syncWithAccountId?: string }) => {
       const target = savingsGoals.find((g) => g.id === goalId);
       if (!target || deltaAmount === 0) return;
 
       const nextAmount = Math.max(0, target.currentAmount + deltaAmount);
+      const actualDelta = nextAmount - target.currentAmount;
       setSavingsGoals((prev) =>
         prev.map((g) => (g.id === goalId ? { ...g, currentAmount: nextAmount } : g))
       );
 
+      let syncedAccName: string | undefined;
+      if (options?.syncWithAccountId && actualDelta !== 0) {
+        const sourceAcc = accounts.find((a) => a.id === options.syncWithAccountId);
+        if (sourceAcc) {
+          syncedAccName = sourceAcc.name;
+          const absDelta = Math.abs(actualDelta);
+          const hasDistinctGoalAcc = Boolean(
+            target.accountId &&
+              target.accountId !== sourceAcc.id &&
+              accounts.some((a) => a.id === target.accountId)
+          );
+
+          const syncTx: Transaction = hasDistinctGoalAcc
+            ? {
+                id: 'tx-sg-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now(),
+                type: 'transfer',
+                amount: absDelta,
+                category: 'Account Transfer',
+                date: getTodayISO(),
+                accountId: actualDelta > 0 ? sourceAcc.id : target.accountId,
+                toAccountId: actualDelta > 0 ? target.accountId : sourceAcc.id,
+                note: `${actualDelta > 0 ? 'Savings deposit' : 'Savings withdrawal'}: ${target.name}`,
+              }
+            : {
+                id: 'tx-sg-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now(),
+                type: actualDelta > 0 ? 'expense' : 'income',
+                amount: absDelta,
+                category: actualDelta > 0 ? 'Other Expense' : 'Other Income',
+                date: getTodayISO(),
+                accountId: sourceAcc.id,
+                note: `${actualDelta > 0 ? 'Savings deposit' : 'Savings withdrawal'}: ${target.name}`,
+              };
+
+          setTransactions((prev) => [syncTx, ...prev]);
+        }
+      }
+
       showToast({
         title: deltaAmount > 0 ? 'Savings Deposit Recorded' : 'Savings Withdrawn',
-        description: `${target.name}: ${formatToastMoney(nextAmount, 0)} saved.`,
+        description: syncedAccName
+          ? `${target.name}: ${formatToastMoney(nextAmount, 0)} saved (synced with ${syncedAccName}).`
+          : `${target.name}: ${formatToastMoney(nextAmount, 0)} saved.`,
         type: deltaAmount > 0 ? 'success' : 'info',
       });
     },
-    [savingsGoals, formatToastMoney, showToast]
+    [savingsGoals, accounts, formatToastMoney, showToast]
   );
 
   // Custom Categories CRUD
@@ -1525,9 +1863,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setAccounts(INITIAL_ACCOUNTS);
     setSavingsGoals(INITIAL_SAVINGS_GOALS);
     setRecurringRules(INITIAL_RECURRING_RULES);
+    setQuickTemplates([]);
     setCustomCategories([]);
     setCurrencyState(CURRENCIES[0]);
-    setUserProfileState(DEFAULT_USER_PROFILE);
+    setUserProfileState(DEMO_USER_PROFILE);
     setCards(INITIAL_CARDS);
     setSelectedMonth(getCurrentMonthISO());
     setIsDemoMode(true);
@@ -1538,9 +1877,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(INITIAL_ACCOUNTS));
       localStorage.setItem(STORAGE_KEYS.SAVINGS_GOALS, JSON.stringify(INITIAL_SAVINGS_GOALS));
       localStorage.setItem(STORAGE_KEYS.RECURRING_RULES, JSON.stringify(INITIAL_RECURRING_RULES));
+      localStorage.setItem(STORAGE_KEYS.TEMPLATES, JSON.stringify([]));
       localStorage.setItem(STORAGE_KEYS.CUSTOM_CATEGORIES, JSON.stringify([]));
       localStorage.setItem(STORAGE_KEYS.CURRENCY, JSON.stringify(CURRENCIES[0]));
-      localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(DEFAULT_USER_PROFILE));
+      localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(DEMO_USER_PROFILE));
       localStorage.setItem(STORAGE_KEYS.CARDS, JSON.stringify(INITIAL_CARDS));
       localStorage.setItem(STORAGE_KEYS.ONBOARDED, 'true');
       localStorage.setItem(STORAGE_KEYS.DEMO_MODE, 'true');
@@ -1553,14 +1893,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   }, [showToast]);
 
   const clearAllData = useCallback(() => {
-    const starterAcc: Account[] = [
-      { id: 'acc-cash', name: 'Cash Wallet', type: 'cash', openingBalance: 0, colorScheme: 'sage' },
-    ];
     setTransactions([]);
     setBudgetGoals([]);
-    setAccounts(starterAcc);
+    setAccounts([]);
     setSavingsGoals([]);
     setRecurringRules([]);
+    setQuickTemplates([]);
     setCustomCategories([]);
     setCards([]);
     setSelectedMonth(getCurrentMonthISO());
@@ -1570,9 +1908,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify([]));
       localStorage.setItem(STORAGE_KEYS.BUDGETS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(starterAcc));
+      localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify([]));
       localStorage.setItem(STORAGE_KEYS.SAVINGS_GOALS, JSON.stringify([]));
       localStorage.setItem(STORAGE_KEYS.RECURRING_RULES, JSON.stringify([]));
+      localStorage.setItem(STORAGE_KEYS.TEMPLATES, JSON.stringify([]));
       localStorage.setItem(STORAGE_KEYS.CUSTOM_CATEGORIES, JSON.stringify([]));
       localStorage.setItem(STORAGE_KEYS.CARDS, JSON.stringify([]));
       localStorage.setItem(STORAGE_KEYS.DEMO_MODE, 'false');
@@ -1764,6 +2103,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       savingsGoals,
       customCategories,
       recurringRules,
+      quickTemplates,
       transactions,
       budgetGoals,
       cards,
@@ -1777,6 +2117,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     savingsGoals,
     customCategories,
     recurringRules,
+    quickTemplates,
     transactions,
     budgetGoals,
     cards,
@@ -1836,6 +2177,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           !parsed.savingsGoals &&
           !parsed.customCategories &&
           !parsed.recurringRules &&
+          !parsed.quickTemplates &&
           !parsed.cards
         ) {
           showToast({
@@ -1859,6 +2201,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(parsed.savingsGoals)) setSavingsGoals(parsed.savingsGoals);
         if (Array.isArray(parsed.customCategories)) setCustomCategories(parsed.customCategories);
         if (Array.isArray(parsed.recurringRules)) setRecurringRules(parsed.recurringRules);
+        if (Array.isArray(parsed.quickTemplates)) setQuickTemplates(parsed.quickTemplates);
         if (parsed.currency) setCurrencyState(parsed.currency);
         if (parsed.userProfile) {
           setUserProfileState((prev) => ({
@@ -1924,30 +2267,66 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         return accountIdByLowerName.get(name.trim().toLowerCase());
       };
 
-      const newTxs: Transaction[] = result.transactions.map((row, idx) => {
+      const makeFingerprint = (tx: {
+        date: string;
+        type: string;
+        amount: number;
+        category: string;
+        note?: string;
+      }) =>
+        `${tx.date}|${tx.type}|${tx.amount.toFixed(2)}|${tx.category.trim().toLowerCase()}|${(tx.note || '').trim().toLowerCase()}`;
+
+      const existingFingerprints = new Set(transactions.map(makeFingerprint));
+      const newTxs: Transaction[] = [];
+      let duplicateCount = 0;
+
+      result.transactions.forEach((row, idx) => {
+        const fp = makeFingerprint(row);
+        if (existingFingerprints.has(fp)) {
+          duplicateCount++;
+          return;
+        }
+        existingFingerprints.add(fp);
+
         const { accountName, toAccountName, ...txFields } = row;
         const resolvedAcc = resolveAccountId(accountName) || defaultAccId;
         const resolvedToAcc = resolveAccountId(toAccountName);
-        return {
+        newTxs.push({
           ...txFields,
           accountId: resolvedAcc,
           toAccountId: txFields.type === 'transfer' ? resolvedToAcc : undefined,
           id: 'tx-csv-' + idx + '-' + Math.random().toString(36).substring(2, 7) + '-' + Date.now(),
-        };
+        });
       });
 
+      if (newTxs.length === 0) {
+        showToast({
+          title: duplicateCount > 0 ? 'No New Transactions' : 'No Transactions Imported',
+          description:
+            duplicateCount > 0
+              ? `Skipped ${duplicateCount} duplicate row(s) already in your ledger.`
+              : 'No new rows were imported.',
+          type: 'info',
+        });
+        return { imported: 0, skipped: result.skippedRows, duplicates: duplicateCount };
+      }
+
       setTransactions((prev) => [...newTxs, ...prev]);
+      const notes: string[] = [];
+      if (duplicateCount > 0) notes.push(`skipped ${duplicateCount} duplicate(s)`);
+      if (result.skippedRows > 0) notes.push(`skipped ${result.skippedRows} invalid row(s)`);
+
       showToast({
         title: `Imported ${newTxs.length} Transactions`,
         description:
-          result.skippedRows > 0
-            ? `Skipped ${result.skippedRows} invalid or zero-amount row(s).`
+          notes.length > 0
+            ? `Added new entries (${notes.join(', ')}).`
             : 'All rows added to your local ledger.',
         type: 'success',
       });
-      return { imported: newTxs.length, skipped: result.skippedRows };
+      return { imported: newTxs.length, skipped: result.skippedRows, duplicates: duplicateCount };
     },
-    [accounts, showToast]
+    [accounts, transactions, showToast]
   );
 
   const contextValue = useMemo<FinanceContextType>(
@@ -1968,6 +2347,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       allCategories,
       recurringRules,
       dueRecurringRules,
+      upcomingRecurringRules,
+      quickTemplates,
       currency,
       userProfile,
       searchQuery,
@@ -1995,6 +2376,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       addAccount,
       updateAccount,
       deleteAccount,
+      reconcileAccountBalance,
+      addQuickTemplate,
+      deleteQuickTemplate,
+      runQuickTemplate,
       addSavingsGoal,
       updateSavingsGoal,
       deleteSavingsGoal,
@@ -2067,6 +2452,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       allCategories,
       recurringRules,
       dueRecurringRules,
+      upcomingRecurringRules,
+      quickTemplates,
       currency,
       userProfile,
       searchQuery,
@@ -2090,6 +2477,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       addAccount,
       updateAccount,
       deleteAccount,
+      reconcileAccountBalance,
+      addQuickTemplate,
+      deleteQuickTemplate,
+      runQuickTemplate,
       addSavingsGoal,
       updateSavingsGoal,
       deleteSavingsGoal,

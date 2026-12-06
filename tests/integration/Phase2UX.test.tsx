@@ -10,6 +10,8 @@ import TransactionsPage from '@/app/transactions/page';
 import BudgetPage from '@/app/budget/page';
 import SavingsPage from '@/app/savings/page';
 import SettingsPage from '@/app/settings/page';
+import { getLocalTodayISO } from '@/lib/utils';
+import { seedDemoStorage } from '../helpers/seedDemoStorage';
 
 function Wrapper({ children }: { children: React.ReactNode }) {
   return (
@@ -30,6 +32,19 @@ describe('Phase 2 UX & Decluttered Workflows Integration Tests', () => {
   });
 
   it('TransactionsPage groups entries by day, hides checkboxes until Select mode, and tucks CSV into overflow menu', async () => {
+    seedDemoStorage();
+    const existing = JSON.parse(localStorage.getItem('budget_app_transactions_v2') || '[]');
+    existing.unshift({
+      id: 'tx-today-sample',
+      type: 'expense',
+      amount: 120,
+      category: 'Groceries',
+      date: getLocalTodayISO(),
+      note: 'Today coffee run',
+      accountId: 'acc-cash',
+    });
+    localStorage.setItem('budget_app_transactions_v2', JSON.stringify(existing));
+
     render(
       <Wrapper>
         <TransactionsPage />
@@ -65,6 +80,7 @@ describe('Phase 2 UX & Decluttered Workflows Integration Tests', () => {
   });
 
   it('BudgetPage switches cleanly to Recurring Bills and supports pausing and resuming a rule', async () => {
+    seedDemoStorage();
     render(
       <Wrapper>
         <BudgetPage />
@@ -85,6 +101,7 @@ describe('Phase 2 UX & Decluttered Workflows Integration Tests', () => {
   });
 
   it('SavingsPage provides 1-tap deposit presets and disables custom buttons until an amount is entered', async () => {
+    seedDemoStorage();
     render(
       <Wrapper>
         <SavingsPage />
@@ -133,6 +150,7 @@ describe('Phase 2 UX & Decluttered Workflows Integration Tests', () => {
   });
 
   it('SettingsPage navigates cleanly across all 4 tabs', () => {
+    seedDemoStorage();
     render(
       <Wrapper>
         <SettingsPage />

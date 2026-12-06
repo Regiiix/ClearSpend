@@ -6,6 +6,7 @@ import { FinanceProvider, useFinance } from '@/context/FinanceContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { ConfirmationProvider } from '@/context/ConfirmationContext';
+import { seedDemoStorage } from '../helpers/seedDemoStorage';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/transactions',
@@ -28,6 +29,7 @@ function TransactionsPrivacyHelper() {
 describe('Integration Test: TransactionsPage URL Query Filter & Privacy Shield', () => {
   beforeEach(() => {
     localStorage.clear();
+    seedDemoStorage();
   });
 
   it('reads ?type=expense from URL search params and masks ledger amounts when Privacy Shield is active', async () => {

@@ -40,7 +40,18 @@ function formatMonthLabel(ym: string): string {
 function toMonthlyEquivalent(amount: number, frequency: RecurringRule['frequency']): number {
   if (frequency === 'weekly') return amount * 4.33;
   if (frequency === 'biweekly') return amount * 2.17;
+  if (frequency === 'quarterly') return amount / 3;
+  if (frequency === 'yearly') return amount / 12;
   return amount;
+}
+
+function daysBetweenISO(fromISO: string, toISO: string): number {
+  const [fy, fm, fd] = fromISO.split('-').map(Number);
+  const [ty, tm, td] = toISO.split('-').map(Number);
+  if (!fy || !fm || !fd || !ty || !tm || !td) return 0;
+  const fromUtc = Date.UTC(fy, fm - 1, fd);
+  const toUtc = Date.UTC(ty, tm - 1, td);
+  return Math.round((toUtc - fromUtc) / (1000 * 60 * 60 * 24));
 }
 
 export default function BudgetPage() {
@@ -132,7 +143,11 @@ export default function BudgetPage() {
   const maskOrFormat = (val: number) =>
     isPrivacyMode ? `${currency.symbol}••••••` : formatCurrency(val, currency.symbol);
 
-  const todayISO = getLocalTodayISO();
+  const now = new Date();
+  const todayISO = getLocalTodayISO(now);
+  const next7Date = new Date(now);
+  next7Date.setDate(now.getDate() + 7);
+  const next7DaysISO = getLocalTodayISO(next7Date);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -403,6 +418,9 @@ export default function BudgetPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {recurringRules.map((rule) => {
                 const isDue = rule.active && rule.nextDueDate <= todayISO;
+                const isUpcomingSoon =
+                  rule.active && rule.nextDueDate > todayISO && rule.nextDueDate <= next7DaysISO;
+                const daysUntil = isUpcomingSoon ? daysBetweenISO(todayISO, rule.nextDueDate) : 0;
                 const isIncome = rule.type === 'income';
 
                 return (
@@ -431,6 +449,10 @@ export default function BudgetPage() {
                           ) : isDue ? (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 shrink-0">
                               Due Now
+                            </span>
+                          ) : isUpcomingSoon ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8EFEA] text-[#315446] dark:bg-[#25332C] dark:text-[#9DC1B1] shrink-0">
+                              {daysUntil === 1 ? 'Due Tomorrow' : `Upcoming (in ${daysUntil}d)`}
                             </span>
                           ) : null}
                         </div>
